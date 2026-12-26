@@ -70,6 +70,9 @@ Buscá el síntoma. Lo que dice **[resuelto]** ya está dentro de los scripts: s
 | Exportar tarda minutos | Unir con operadores | Unir con numpy: de 4,5 min a 15 s **[resuelto]** |
 | Costuras en una tela | Cada cara quedó suelta | Soldar por distancia antes de simular |
 | Brazos deformes al animar | Se emparejan huesos por posición | Emparejar por nombre |
+| En una prueba, el cuerpo salta varios metros solo | Se lo puso adentro del piso y Unreal lo saca a empujones | Buscar el suelo con un rayo y apoyarlo **[resuelto en prueba_juego.py]** |
+| En un video grabado cuadro por cuadro, los objetos van más rápido que el jugador | Los módulos usan el reloj real y el mundo va a paso fijo | `juego_base.FIJO = 1/30` mientras se graba **[resuelto en grabar.py]** |
+| `x = algo.strips or otro` falla con una colección vacía de Blender | Una colección vacía cuenta como falsa | Preguntar con `hasattr` |
 
 ## Consola (Windows)
 - `UnicodeEncodeError` con acentos: `python -X utf8` y `sys.stdout.reconfigure`.

@@ -7,6 +7,7 @@ import time
 import traceback
 import unreal as U
 import juego_base as B
+import juego_camara as CAM
 import juego_eventos as EV
 import juego_linterna as F
 import juego_nado as N
@@ -213,6 +214,10 @@ def zonas(L):
     for n, q in L:
         b = q['caja']
         x, y, z = (b[0] + b[1]) / 2, (b[2] + b[3]) / 2, min((b[4] + b[5]) / 2, b[4] + 1.2)
+        # Parado en el piso, no a una altura cualquiera: una caja que empieza bajo tierra lo dejaba enterrado, y Unreal lo sacaba a los empujones.
+        h = B.rayo(w, c, V(x * 100, -y * 100, min(b[5], b[4] + 3.) * 100), V(x * 100, -y * 100, b[4] * 100 - 50))
+        if h and h[1].z > .6:
+            z = h[0].z / 100 + 1.
         t, tope = 0., 4. + float(q.get('espera', 0.))
         while t < tope and n not in EV.E['hechos']:
             c.set_actor_location(V(x * 100, -y * 100, z * 100) + (V(0, 0, 30000) if q.get('al_salir') and t > 1. else V(0, 0, 0)), False, True)
@@ -224,6 +229,16 @@ def zonas(L):
 def eventos():
     """Entra a cada zona, mira si se disparó, y sigue a cada cosa que recorre un camino: que ande a su velocidad, que suene y que termine como se pidió."""
     yield from espera(1.5)
+    # Otra prueba pudo haber disparado eventos o hecho pasar a la carreta: todo vuelve a cero.
+    EV.E.update(hechos=[], cola=[])
+    for q in EV.E['ev'].values():
+        q.update(dentro=False, listo=False)
+    for k in EV.E['cam'].values():
+        if k.estado != 'quieto':
+            k.quieta()
+            k.estado, k.s = 'quieto', 0.
+            for o in k.piezas.values():
+                o[0].set_actor_hidden_in_game(not k.visible())
     # Lo que espera a que termine otra cosa («tras») se prueba al final, cuando esa cosa ya pasó.
     yield from zonas([(n, q) for n, q in EV.E['ev'].items() if not q.get('tras')])
     for n, k in EV.E['cam'].items():
@@ -314,11 +329,124 @@ def revela():
             di(revela=n, paso='vuelve la luz', bien=F.E['fuerza'] > .9 and not EV.E['fov'], vista='normal' if not EV.E['fov'] else 'cerrada', linterna=round(F.E['fuerza'], 2))
 
 
+def camara():
+    """Mide lo que la cámara le suma a la vista: que se mueva, que no se pase, que la puntería no se corra y que con 0 % quede quieta."""
+    g = G.get_player_camera_manager(w, 0)
+    ojo = c.get_component_by_class(U.CameraComponent)
+    gr = lambda a: (a + 180.) % 360. - 180.
+
+    def medir(s, **t):
+        """Corre s segundos y devuelve, por cuadro: subida, costado, cabeceo, giro y ladeo que se le sumaron a la vista."""
+        teclas(**t)
+        q, S = 0., []
+        while q < s:
+            q += dt()
+            r = pc.get_control_rotation()               # las teclas simuladas solo nadan: a pie hay que empujar al cuerpo
+            for k, e in (('avance', r.get_forward_vector()), ('lado', r.get_right_vector())):
+                if t.get(k):
+                    c.add_movement_input(V(e.x, e.y, 0.), t[k])
+            yield
+            a, r, k = g.get_camera_location() - ojo.get_world_location(), g.get_camera_rotation(), CAM.SALIDA
+            y = math.radians(r.yaw)
+            S.append((a.z, -a.x * math.sin(y) + a.y * math.cos(y), k['pitch'], k['yaw'], k['roll'], g.get_fov_angle()))
+        return S
+    an = lambda S, i: max(q[i] for q in S) - min(q[i] for q in S)
+    red = lambda S: dict(sube_cm=round(an(S, 0), 2), costado_cm=round(an(S, 1), 2), cabeceo=round(an(S, 2), 2), giro=round(an(S, 3), 2), ladeo=round(an(S, 4), 2))
+    i = D[0].get('inicio')
+    if i:
+        c.set_actor_location(V(i['pos'][0] * 100, -i['pos'][1] * 100, i['pos'][2] * 100 + 100), False, True)
+        pc.set_control_rotation(U.Rotator(0., 0., -i.get('rumbo', 0.)))
+    yield from espera(2.)
+    CAM.E.update(miedo=0., base=0.)
+    p0, r0 = c.get_actor_location(), pc.get_control_rotation()
+    S = yield from medir(6.)
+    r = pc.get_control_rotation()
+    di(camara='quieto, respira', bien=CAM.E['mod'] is not None and .15 < an(S, 2) < 1.6 and .1 < an(S, 0) < 2. and abs(gr(r.yaw - r0.yaw)) < .01, **red(S))
+
+    def pasos(S):
+        """Apoyos por segundo: mínimos de la altura."""
+        z = [q[0] for q in S]
+        return sum(1 for i in range(2, len(z) - 2) if z[i] == min(z[i - 2:i + 3]) and z[i] < sum(z) / len(z))
+    yield from medir(1., avance=1.)
+    S = yield from medir(4., avance=1.)
+    d = (c.get_actor_location() - p0).length() / 100
+    r = pc.get_control_rotation()
+    A = an(S, 0)
+    di(camara='caminando', bien=1.2 < A < 6. and 1.5 < pasos(S) / 4. < 2.8 and an(S, 4) < 2.5 and abs(gr(r.yaw - r0.yaw)) < .01 and 5. < d < 5. * N.PASO / 100 + 1., pasos_por_s=round(pasos(S) / 4., 2), metros=round(d, 1), **red(S))
+    S = yield from medir(1., avance=1., fuerte=1.)
+    S = yield from medir(3., avance=1., fuerte=1.)
+    di(camara='corriendo', bien=A * 1.2 < an(S, 0) < 9. and 2.2 < pasos(S) / 3. < 3.8, pasos_por_s=round(pasos(S) / 3., 2), **red(S))
+    S = yield from medir(1.6)
+    di(camara='al frenar, cabecea y se queda', bien=an(S, 2) > .3 and abs(S[-1][1]) < .4, **red(S))
+    c.set_actor_location(p0, False, True)           # de vuelta al medio: contra una pared no se mueve y no hay nada que medir
+    yield from medir(.8)
+    x0 = c.get_actor_location()
+    S = yield from medir(1., lado=1.)
+    di(camara='de costado se inclina', bien=.4 < max(q[4] for q in S) < 3. and (c.get_actor_location() - x0).length() < N.PASO + 60., ladeo=round(max(q[4] for q in S), 2), metros=round((c.get_actor_location() - x0).length() / 100, 1))
+    yield from medir(1.)
+
+    for q, s in (('E', 1.), ('Q', -1.)):
+        S = yield from medir(1.1, **{q: 1})
+        T = yield from medir(1.3)
+        libre = not B.rayo(w, c, ojo.get_world_location(), ojo.get_world_location() + pc.get_control_rotation().get_right_vector() * (s * 46.))
+        di(camara='asomarse con ' + q, bien=(not libre or S[-1][1] * s > 24.) and abs(T[-1][1]) < 1.5, costado_cm=round(S[-1][1], 1), ladeo=round(S[-1][4], 1), vuelve_a=round(T[-1][1], 1))
+    # Contra una pared: se busca una a menos de 60 cm del costado, desde cada lugar.
+    mejor = None
+    for p in [V(p[0] * 100, -p[1] * 100, p[2] * 100 + 100) for d in D for p in d.get('lugares', {}).values()]:
+        for k in range(0, 360, 15):
+            u = U.MathLibrary.get_forward_vector(U.Rotator(0., 0., float(k)))
+            h = B.rayo(w, c, p + V(0, 0, 60), p + V(0, 0, 60) + u * 900.)
+            if h and (mejor is None or (h[0] - p).length() < mejor[0]) and abs(h[1].z) < .2:
+                mejor = ((h[0] - p).length(), h[0] - u * 50. - V(0, 0, 60), k, p)
+    if mejor:
+        c.set_actor_location(mejor[1], False, True)
+        pc.set_control_rotation(U.Rotator(0., 0., float(mejor[2]) - 90.))
+        yield from medir(1., lado=.6)               # hasta tocarla con el hombro
+        yield from medir(.5)
+        a, CAM.ASOMA = CAM.ASOMA, 90.               # se estira de más a propósito: tiene que frenarla la pared
+        S = yield from medir(1.2, E=1)
+        CAM.ASOMA = a
+        o, q = ojo.get_world_location(), g.get_camera_location()
+        u = (q - o).normal() if (q - o).length() > 1. else pc.get_control_rotation().get_right_vector()
+        h = B.rayo(w, c, o, o + pc.get_control_rotation().get_right_vector() * 120.)
+        falta = (h[0] - q).length() if h else None
+        di(camara='asomarse contra la pared', bien=h is not None and 6. < falta < 22. and not B.rayo(w, c, o, q), costado_cm=round(S[-1][1], 1), queda_a_cm=falta and round(falta, 1))
+        yield from medir(1.)
+
+    a = pc.get_control_rotation().yaw
+    S = yield from medir(.1, X=1)
+    S = yield from medir(.7)
+    b = pc.get_control_rotation().yaw
+    di(camara='media vuelta', bien=abs(abs(gr(b - a)) - 180.) < 1., grados=round(abs(gr(b - a)), 1))
+    CAM.susto(.7)
+    S = yield from medir(1.6)
+    yield from medir(1.)
+    T = yield from medir(1.)
+    # Cuántas veces cambia de sentido por segundo: un temblor rápido y grande marea.
+    di(camara='sobresalto', bien=.8 < an(S, 2) < 6. and CAM.E['trauma'] == 0. and an(T, 2) < 1.6, **red(S))
+    CAM.asustar(1.)
+    yield from medir(3.)
+    S = yield from medir(3.)
+    di(camara='con miedo cierra la vista y respira más', bien=CAM.E['miedo'] > .6 and S[-1][5] < ojo.get_editor_property('field_of_view') * .97, miedo=round(CAM.E['miedo'], 2), campo=round(S[-1][5], 1), normal=round(ojo.get_editor_property('field_of_view'), 1), **red(S))
+    CAM.E.update(miedo=0., base=0.)
+
+    n0 = CAM.E['nivel']
+    while CAM.E['nivel']:
+        yield from medir(.15, M=1)
+        yield from medir(.15)
+    yield from medir(1.5)
+    S = yield from medir(1.5, avance=1.)
+    di(camara='al 0 % no se mueve', bien=an(S, 0) < .05 and max(an(S, i) for i in (2, 3, 4)) < .02, **red(S))
+    yield from medir(.15, M=1)
+    yield from medir(.3)
+    di(camara='vuelve al 100 %', bien=CAM.E['nivel'] == n0, nivel=CAM.E['nivel'])
+
+
 def guion():
     while not N.M:
         yield
     for k in QUE:
-        yield from dict(aguas=aguas, rutas=rutas, linterna=linterna, eventos=eventos, revela=revela)[k]()
+        yield from dict(aguas=aguas, rutas=rutas, linterna=linterna, eventos=eventos, revela=revela, camara=camara)[k]()
     di(fin=True, cuadros_por_segundo=round(T['n'] / max(T['dt'], 1e-6), 1), errores=B.ERRORES)
 
 

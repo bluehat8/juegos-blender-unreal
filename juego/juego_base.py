@@ -8,6 +8,7 @@ import unreal
 DATOS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'juego_datos.json'), encoding='utf-8'))
 CONTENIDO = DATOS['contenido']
 PRUEBA = {}          # las pruebas ponen acá las teclas simuladas: avance, lado, sube, fuerte, cabeceo, giro, F
+FIJO = None          # al grabar un video cada cuadro tarda más que en el juego: acá va su duración (1/30) para que todo siga a tiempo
 NEVER = unreal.PropertyAccessChangeNotifyMode.NEVER
 
 
@@ -100,7 +101,7 @@ def enganchar(nombre, cuadro, al_fallar=None):
     """Corre cuadro(dt) en cada cuadro. Los errores no cortan el juego: se cuentan y se escriben los tres primeros."""
     def seguro(dt):
         try:
-            cuadro(dt)
+            cuadro(FIJO or dt)
         except Exception as e:
             _mundo[0] = None
             ERRORES[nombre] = ERRORES.get(nombre, 0) + 1

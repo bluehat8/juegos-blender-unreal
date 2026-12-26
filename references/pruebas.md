@@ -9,6 +9,7 @@
 | ¿Se puede hacer el recorrido entero? | `probar.py X rutas` | lo que dure |
 | ¿Anda la linterna y su aviso? | `probar.py X linterna` | 1 min |
 | ¿Lo que se detiene a mirar sigue de largo, o muestra la cara si lo alumbran? | `probar.py X revela` | 1–2 min |
+| ¿La cámara respira y pisa sin pasarse, no atraviesa paredes y al 0 % queda quieta? | `probar.py X camara` | 1 min |
 | ¿Se disparan los eventos y se mueve lo que tiene que moverse? | `probar.py X eventos` | 1–2 min |
 
 - `caminar` avisa rendijas del piso. Las que caen al vacío se arreglan; entre muebles no importan.

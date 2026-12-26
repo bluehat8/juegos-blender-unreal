@@ -32,6 +32,7 @@ Según el pedido:
 - **Terror, casa abandonada, imagen oscura con grano**: [estetica_terror.md](references/estetica_terror.md) y `ejemplos/casona_terror.py`.
 - **Leyendas de Nicaragua**: [nicaragua.md](references/nicaragua.md), con fuentes, arquitectura, monte y sonidos, y `ejemplos/calle_adobe.py`: una cuadra colonial de noche con la Carretanagua pasando.
 - **Que pase algo** (algo que se mueve, un sonido que se corta, un susto): eventos y caminos, sección 7 de [unreal.md](references/unreal.md).
+- **Que la cámara dé miedo** (respira, pisa, tiembla, se asoma, da media vuelta): [camara.md](references/camara.md). Ya viene prendida.
 - **Algo falla o se ve raro**: [errores.md](references/errores.md), buscando por síntoma, antes de investigar de cero.
 - **Va lento o la PC se calienta**: [rendimiento_y_calor.md](references/rendimiento_y_calor.md).
 - **Texturas, modelos o plantas**: [recursos_y_licencias.md](references/recursos_y_licencias.md).
@@ -46,7 +47,7 @@ blender -b Nombre.blend -P SK/blender/vistazo.py -- vistas           # segundos:
 PY -X utf8 SK/scripts/sesion.py importar:Nombre caminar:Nombre       # abre Unreal una vez, importa, camina y lo cierra
 PY -X utf8 SK/scripts/fotos.py Nombre capturas                       # el juego real, con su luz
 blender -b --factory-startup -P SK/scripts/comparar.py -- ref.jpg capturas/x.png par.png
-PY -X utf8 SK/scripts/probar.py Nombre aguas rutas linterna eventos revela  # juega solo y dice qué falla
+PY -X utf8 SK/scripts/probar.py Nombre aguas rutas linterna eventos revela camara  # juega solo y dice qué falla
 ```
 
 El vistazo va siempre antes de Unreal: un error de encuadre o de escala se ve en 5 segundos en vez de 4 minutos.

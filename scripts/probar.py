@@ -3,6 +3,7 @@
   python probar.py Laguna rutas          camina las rutas de juego.json: "rutas": {"entrada": [[x,y],[x,y,z],...]}
   python probar.py Calle eventos         cada zona de evento se dispara y cada cosa recorre su camino
   python probar.py Calle revela          lo que se detiene a mirar: sigue si no lo alumbran, y muestra la cara si lo alumbran
+  python probar.py Calle camara          la cámara respira, pisa, se asoma sin atravesar paredes, da la vuelta y al 0 % queda quieta
   python probar.py Laguna aguas rutas linterna eventos
 Los resultados van saliendo línea por línea; las que empiezan con FALLA son las que hay que mirar.
 """

@@ -175,7 +175,7 @@ for v in range(3):
 # ---------------------------------------------------------------- la carreta: sale cuando uno se acerca a la esquina, llega al cruce y ahí se apaga
 Y = 41.4
 F.camino('Carreta', [(-17.5, Y, altura(-17.5, Y) + .05), (-12., Y - .1, .0), (-5.6, Y + .1, .0)], velocidad=.85, arranca='Cerca', espera=2., aparece=True, al_final='desaparece', funde=.35,
-         para=10.3, pausa=8., mira=85., revela='linterna')              # se detiene, se calla y mira; al que la alumbra le muestra la cara
+         para=10.3, pausa=8., mira=85., revela='linterna', atrae=.8)              # se detiene, se calla y mira; al que la alumbra le muestra la cara
 P.carreta((-17.5, Y, altura(-17.5, Y) + .05), 0, 'Carreta')
 # La luz va detrás de ella, a contraluz de quien mira: se ven las costillas, las ruedas y el bulto, no las caras.
 # Lejos y muy abierta: con un cono de 70° se le ve el borde y parece el faro de un camión.
@@ -186,7 +186,7 @@ F.volumen('SONIDO_A_Carreta', -18.5, -16.5, Y - 1, Y + 1, 0, 2, volumen=1., caid
 # «No dobla en las esquinas: se calla, y se la oye en la otra calle»: vuelve a sonar, sola, por la calle donde está el jugador.
 F.camino('Eco', [(0, -4., .5), (eje(12), 12., .5), (eje(24), 24., .5)], velocidad=.85, arranca='fin:Carreta', espera=6., aparece=True, al_final='desaparece', funde=3.)
 F.volumen('SONIDO_A_Carreta', -1, 1, -5, -3, 0, 1, volumen=.8, caida=34., recorre='Eco')
-F.volumen('EVENTO_Cerca', -9, 5, 25, 37.5, -1, 4, apaga='A_Grillos', funde=.25)              # lo primero que asusta es que los grillos se callan
+F.volumen('EVENTO_Cerca', -9, 5, 25, 37.5, -1, 4, apaga='A_Grillos', funde=.25, miedo=.35)              # lo primero que asusta es que los grillos se callan
 F.volumen('EVENTO_Calma', -9, 5, -4, 16, -1, 4, tras='fin:Eco', enciende='A_Grillos', funde=9.)
 
 # ---------------------------------------------------------------- marcas, sonido y vistas

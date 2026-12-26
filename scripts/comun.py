@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
-DEFECTO = dict(fps=30, gpu_max=78, paso=200, apuro=380, recorrido={})
+DEFECTO = dict(fps=30, gpu_max=78, paso=200, apuro=380, camara=1., mano=1., recorrido={})
 
 
 class Juego:

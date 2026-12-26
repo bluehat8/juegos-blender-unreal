@@ -115,7 +115,7 @@ def datos():
     """Lo que el juego necesita saber de este mapa queda en Content/Python/juego_datos.json."""
     f = os.path.join(os.path.dirname(L.J['proyecto']), 'Content', 'Python', 'juego_datos.json')
     q = json.load(open(f, encoding='utf-8'))
-    q.update(contenido=L.G['C'], paso=L.J['paso'], apuro=L.J['apuro'])
+    q.update(contenido=L.G['C'], paso=L.J['paso'], apuro=L.J['apuro'], camara=L.J.get('camara', 1.), mano=L.J.get('mano', 1.))
     q.setdefault('mapas', {})[ESCENA] = dict(niebla=NIEBLA, zonas=D.get('nieblas', []), aviso=D.get('aviso'), eventos=D.get('eventos', {}), caminos=D.get('caminos', {}))
     json.dump(q, open(f, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
 
