@@ -1,0 +1,60 @@
+# Estética de cinta de terror
+
+La imagen que sirve de meta: [horror.jpg](https://github.com/mromidev/opus-5.6-workflow/blob/main/img/horror.jpg). Una sala en ruinas, una puerta iluminada desde atrás, una figura alta y quieta. Escena completa y lista para copiar: `ejemplos/casona_terror.py`.
+
+## Por qué da miedo
+1. **Una sola luz importante, y está del lado de lo que da miedo.** Viene de atrás de la puerta, fría, y convierte a la figura en un recorte. Nunca se le ilumina la cara.
+2. **Casi todo está en penumbra, pero se adivina.** Los negros están levantados: hay columnas, sillas y escombros que el ojo tarda en encontrar. Negro total no asusta, aburre.
+3. **El camino lleva hacia ella.** Tablones y charco apuntan a la puerta, y el charco repite la luz.
+4. **Hay algo entre vos y ella.** Las columnas de adelante, cortadas por el cuadro, hacen sentir que uno está escondido mirando.
+5. **Alguien lo está filmando.** Lente curva, foco blando, grano, color lavado: parece una prueba, no un juego.
+6. **Está quieta.** No hace nada. El jugador hace el resto.
+
+## Los números de esa imagen
+Medidos con `comparar.py` (0 = negro, 1 = blanco). Son la meta para la captura:
+
+| | 1 % | 10 % | 25 % | mitad | 75 % | 90 % | 99 % |
+|---|---|---|---|---|---|---|---|
+| luz | 0,11 | 0,15 | 0,18 | 0,24 | 0,33 | 0,41 | 0,61 |
+
+Casi sin color (saturación 0,03) y apenas verdoso: rojo 0,92 y azul 0,94 por cada 1 de verde. Solo el 3 % es claro: la puerta y su reflejo. No hay ni un punto negro de verdad.
+
+## Cómo se arma
+- **Clima** `terror`: noche casi cerrada, exposición fija, niebla con volumen y la cámara vieja puesta.
+- **Encuadre**: medir en la referencia dónde caen la puerta y las columnas y despejar la posición: `x = (px / mitad − 1) · distancia · tan(fov/2)`. Con eso el primer intento ya calza; a ojo llevó tres vueltas. Cámara a 1,6 m, ángulo de 60°.
+- **Luces**, en `casona_terror.py`:
+  - *atrás*: un foco dentro del cuarto, alto, que cruza la puerta hacia el jugador.
+  - *relleno del cuarto*: suave, con `niebla` muy alta. Es lo que vuelve luminoso al aire de la puerta y recorta la figura.
+  - *cámara*: débil y ancha detrás del jugador, sin niebla. Apenas dibuja las columnas de adelante, como el foquito de una filmadora.
+  - *noche*: un toque azul por el techo roto.
+- **Paredes**: `descascarado` 0,35, `mugre` 1, `macro` 0,45, contraste del escaneo 1,5. El color de base, oscuro: 0,40.
+- **Piso**: montículos en varias escalas, cientos de cascotes chicos y unos pocos grandes, tablones a lo largo del camino y un plano de agua quieta apenas por encima de lo más bajo: la orilla la dibuja el propio suelo.
+- **Figura**: `formas.figura`, más alta que una persona (2,1–2,2 m), sin rasgos, con la etiqueta `silueta` y `cerca:4.5`: al acercarse, ya no está.
+
+## La cámara vieja (`M_Cinta`)
+`clima terror` la pone sola; en otro clima, `cinta={}`. Se regula en `CLIMAS` o en `MI_Cinta`:
+
+| | |
+|---|---|
+| `Curva` 0,10 | lente curva |
+| `Blando`, `Corrido` | desenfoque general y color corrido hacia un lado, como en VHS |
+| `Color` 0,2 | cuánto color queda |
+| `Negro`, `Blanco` | hasta dónde bajan los negros y suben los blancos |
+| `Grano` 0,045 | **bien visible: es lo que la persona pidió** («se veía tétrico»). La imagen de referencia tiene menos (equivale a 0,02): si se compara con números, va a dar más ruido, y está bien así |
+| `Borde`, `Tinte` | viñeta y tono |
+
+Va al final: si la escena no asusta sin la cinta, con la cinta tampoco. Conviene que el jugador pueda bajarla, y que no haya saltos ni destellos fuertes.
+
+## Ajustar sin reimportar
+`fotos.py` corre un Python entre foto y foto (`py=ajuste.py`). Así se prueban tres juegos de luces en una partida de dos minutos; después se pasa el que gana a la escena:
+```bash
+fotos.py Casona pruebas py=a.py a:.12,-1.55,1.62,.05,6,1.6,60 py=b.py b:.12,-1.55,1.62,.05,6,1.6,60
+```
+Los números sirven para encontrar el rumbo, porque el ojo se acostumbra a lo oscuro. La última palabra la tiene el gusto de la persona: en esta escena el grano «de más» era justamente lo que daba miedo.
+
+## Que asuste jugando
+- **Lo que se ve lejos, quieto, vale por diez persecuciones.** Mostrarla, sacarla, dejar el lugar vacío.
+- El jugador camina lento y su linterna alumbra poco. Al apuntarla, la niebla devuelve la luz: ver más es ver menos.
+- Mover una sola cosa entre dos visitas al mismo cuarto. No avisar.
+- Un solo sobresalto fuerte en todo el juego, y no donde se espera.
+- Regla de oro: el lugar tiene que dar miedo **vacío**. Si no, falta luz, sonido o plano; no falta monstruo.

@@ -1,0 +1,353 @@
+"""Exporta una escena de Blender para armarla en Unreal: une por zona y material, quita lo perfecto y anota luces, aguas, sonidos y cámaras.
+  blender -b Laguna.blend -P exportar.py -- Laguna            (desde la carpeta que tiene juego.json)
+o, desde un generador propio:  import exportar; exportar.exportar('Laguna')
+
+Qué significa cada cosa en Blender (medidas en metros, z arriba):
+  Colección de primer nivel   una zona. Sus objetos se unen por material en SM_<Zona>_<Material>.
+  Propiedad «modelo»          pieza con su propia UV (escaneos, muebles, plantas): se guarda una vez y se repite donde haga falta.
+  Propiedad «puerta»          grados que gira al acercarse; el origen del objeto va en la bisagra. «radio»: a cuántos metros (2.2).
+  Propiedad «etiquetas»       para el juego: lampara_falla, llama, silueta... «movil»: se mueve. «sin_choque», «sin_sombra».
+  Luz (punto, foco, área)     «lumenes», «temperatura» (K), «ies» (pantalla, campana, candil), «radio», «niebla», «sin_sombra», «etiquetas».
+  Cámara                      una vista para las capturas.
+  Vacío INICIO                donde aparece el jugador; mira hacia su eje Y.
+  Vacío LUGAR_x               sitio al que se tiene que poder llegar a pie.
+  Vacío CUBO AGUA_x           agua para nadar: la tapa del cubo es la superficie. «agua»: clara, laguna, lago, mar, pozo. «tunel», «superficie», «aire».
+  Vacío CUBO SONIDO_A_x       ambiente; «volumen», «caida».   NIEBLA_x: den, alt, color, desde, vol, albedo, cielo.   EXPOSICION_x: ev, sesgo.
+  Vacío CUBO AVISO            dónde se recomienda la linterna; «buceando».
+  Propiedad «clima» de la escena: noche_luna, atardecer, dia, interior.
+Las recetas de los materiales salen de materiales.json (junto a juego.json), de formas.receta() o del propio material de Blender.
+"""
+import json
+import math
+import re
+import sys
+import unicodedata
+from pathlib import Path
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Quaternion, Vector, noise
+
+SKILL = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SKILL / 'scripts'))
+from comun import Juego
+
+MARCAS = ('INICIO', 'LUGAR_', 'AGUA_', 'SONIDO_', 'NIEBLA_', 'EXPOSICION_', 'AVISO')
+VISIBLES = ('MESH', 'CURVE', 'SURFACE', 'FONT', 'META')
+RNG = np.random.default_rng(606)
+
+
+def slug(s):
+    """«Paja vieja.001» → PajaVieja"""
+    s = unicodedata.normalize('NFKD', re.sub(r'\.\d+$', '', s)).encode('ascii', 'ignore').decode()
+    return ''.join(p[:1].upper() + p[1:] for p in re.split(r'[^A-Za-z0-9]+', s) if p) or 'SinNombre'
+
+
+def llano(v):
+    # Las propiedades de Blender y los números de numpy no entran en JSON.
+    if hasattr(v, 'to_list'):
+        return [llano(x) for x in v.to_list()]
+    if hasattr(v, 'to_dict'):
+        return v.to_dict()
+    if isinstance(v, (list, tuple, Vector, Quaternion)):
+        return [llano(x) for x in v]
+    return round(float(v), 5) if isinstance(v, (float, np.floating)) else v
+
+
+def props(ob):
+    q = {k: llano(ob[k]) for k in ob.keys() if not k.startswith(('_', 'cycles'))}
+    if isinstance(q.get('etiquetas'), str):
+        q['etiquetas'] = [t.strip() for t in q['etiquetas'].split(',') if t.strip()]
+    return q
+
+
+def srgb(c):
+    return [round(float(12.92 * v if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055), 4) for v in np.clip(list(c)[:3], 0, 1)]
+
+
+def de_blender(m):
+    """Receta sacada del material de Blender, para lo que todavía no tiene una propia."""
+    p = next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None) if m and m.node_tree else None
+    if not p:
+        return dict(tipo='superficie', color=srgb(m.diffuse_color) if m else [.7, .7, .7], rugosidad=.8)
+    e = p.inputs['Emission Strength'].default_value
+    if e > 0 and max(p.inputs['Emission Color'].default_value[:3]) > 0:
+        return dict(tipo='emisivo', color=srgb(p.inputs['Emission Color'].default_value), nits=round(float(e) * 20, 1))
+    return dict(tipo='superficie', color=srgb(p.inputs['Base Color'].default_value), rugosidad=round(float(p.inputs['Roughness'].default_value), 3), metalico=round(float(p.inputs['Metallic'].default_value), 3))
+
+
+def coords(me, mw=None):
+    c = np.empty(len(me.vertices) * 3, 'f')
+    me.vertices.foreach_get('co', c)
+    c = c.reshape(-1, 3)
+    if mw is None:
+        return c
+    m = np.array(mw)
+    return c @ m[:3, :3].T + m[:3, 3]
+
+
+def caja_de(ob):
+    p = np.array([list(ob.matrix_world @ (Vector((x, y, z)) * ob.empty_display_size)) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)])
+    a, b = p.min(0), p.max(0)
+    return [round(float(v), 4) for v in (a[0], b[0], a[1], b[1], a[2], b[2])]
+
+
+def zona(ob):
+    for c in bpy.context.scene.collection.children:
+        if ob.name in c.all_objects:
+            return slug(c.name)
+    return 'General'
+
+
+def trozos(ob, me):
+    """Separa una malla por material (en coordenadas de mundo) sin pasar por operadores: es 15 veces más rápido."""
+    nl, npol = len(me.loops), len(me.polygons)
+    if not npol:
+        return
+    P = coords(me, ob.matrix_world)
+    lv, lt, mi = np.empty(nl, np.int32), np.empty(npol, np.int32), np.empty(npol, np.int32)
+    me.loops.foreach_get('vertex_index', lv)
+    me.polygons.foreach_get('loop_total', lt)
+    me.polygons.foreach_get('material_index', mi)
+    if ob.matrix_world.determinant() < 0:       # reflejado: hay que dar vuelta las caras
+        ini = np.r_[0, np.cumsum(lt)[:-1]]
+        lv = lv[np.concatenate([np.arange(i + t - 1, i - 1, -1) for i, t in zip(ini, lt)])]
+    a = me.color_attributes.get('Variacion')
+    C = None
+    if a and a.domain == 'CORNER':
+        C = np.empty(nl * 4, 'f')
+        a.data.foreach_get('color', C)
+        C = C.reshape(-1, 4)
+    for k in np.unique(mi):
+        q = mi == k
+        e = np.repeat(q, lt)
+        u, inv = np.unique(lv[e], return_inverse=True)
+        m = me.materials[k] if k < len(me.materials) else None
+        yield m, P[u], inv.astype(np.int32), lt[q], C[e] if C is not None else None
+
+
+def juntar(nombre, partes, mat):
+    """Una sola malla con todas las partes, y en el color de vértice el tono propio de cada una."""
+    V, LV, LT, C, nv = [], [], [], [], 0
+    for P, lv, lt, c, tono in partes:
+        V.append(P)
+        LV.append(lv + nv)
+        LT.append(lt)
+        C.append(c if c is not None else np.tile(np.array([*tono, .5, 1.], 'f'), (len(lv), 1)))
+        nv += len(P)
+    V, LV, LT, C = map(np.concatenate, (V, LV, LT, C))
+    me = bpy.data.meshes.new(nombre)
+    me.vertices.add(len(V))
+    me.vertices.foreach_set('co', V.astype('f').ravel())
+    me.loops.add(len(LV))
+    me.loops.foreach_set('vertex_index', LV)
+    me.polygons.add(len(LT))
+    me.polygons.foreach_set('loop_start', np.r_[0, np.cumsum(LT)[:-1]].astype(np.int32))
+    me.polygons.foreach_set('loop_total', LT)
+    me.update(calc_edges=True)
+    a = me.color_attributes.new('Variacion', 'BYTE_COLOR', 'CORNER')
+    a.data.foreach_set('color', C.astype('f').ravel())
+    me.validate()
+    me.materials.append(mat)
+    o = bpy.data.objects.new(nombre, me)
+    bpy.context.scene.collection.objects.link(o)
+    return o
+
+
+def ablandar(me, amp, f):
+    """Deforma con un campo continuo en el espacio: nada queda perfecto y las piezas que se tocan siguen juntas."""
+    P, D = coords(me), []
+    for p in P:
+        q = Vector(p) * f
+        D.append(noise.noise_vector(q) + .4 * noise.noise_vector(q * 2.7 + Vector((3.1, 7.7, 1.3))))
+    me.vertices.foreach_set('co', (P + np.array(D, 'f').reshape(-1, 3) * amp).ravel())
+    me.update()
+
+
+def uv_en_metros(me):
+    """Proyección por la cara que manda: 1 unidad de UV = 1 metro, así todas las texturas tienen su tamaño real."""
+    while me.uv_layers:
+        me.uv_layers.remove(me.uv_layers[0])
+    me.uv_layers.new(name='UVMetros')
+    nl, npol = len(me.loops), len(me.polygons)
+    vi, tot, fn = np.empty(nl, np.int32), np.empty(npol, np.int32), np.empty(npol * 3, 'f')
+    me.loops.foreach_get('vertex_index', vi)
+    me.polygons.foreach_get('loop_total', tot)
+    me.polygons.foreach_get('normal', fn)
+    n, p = np.repeat(fn.reshape(-1, 3), tot, axis=0), coords(me)[vi]
+    ax = np.abs(n).argmax(1)
+    s = np.where(np.take_along_axis(n, ax[:, None], 1)[:, 0] >= 0, 1., -1.)
+    u = np.where(ax == 0, -p[:, 1] * s, np.where(ax == 1, p[:, 0] * s, p[:, 0]))
+    v = np.where(ax == 2, p[:, 1] * s, p[:, 2])
+    me.uv_layers[0].data.foreach_set('uv', np.c_[u, v].astype('f').ravel())
+
+
+def terminar(me, r, metros=True):
+    """Suelda, bisela los cantos («duro», en metros) y decide dónde el sombreado es liso y dónde hay arista."""
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.0004)
+    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-6)
+    if r.get('duro'):
+        es = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(40)]
+        try:
+            bmesh.ops.bevel(bm, geom=es + list({v for e in es for v in e.verts}), offset=r['duro'], offset_type='OFFSET', segments=2, profile=.5, affect='EDGES', clamp_overlap=True)
+        except Exception as e:
+            print('bisel', me.name, e)
+    lim = math.radians(r.get('suave', 35))
+    for f in bm.faces:
+        f.smooth = True
+    for e in bm.edges:
+        e.smooth = not (len(e.link_faces) != 2 or e.calc_face_angle(math.pi) > lim)
+    bm.to_mesh(me)
+    bm.free()
+    if r.get('blando'):
+        ablandar(me, *r['blando'])
+    if metros:
+        uv_en_metros(me)
+
+
+def exportar(nombre, juego=None):
+    j = Juego(juego)
+    sc = bpy.context.scene
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    propias = json.loads(sc.get('recetas', '{}'))
+    f = j.ruta.parent / 'materiales.json'
+    propias.update(json.loads(f.read_text('utf-8')) if f.exists() else {})
+    MAT, mats, grupos, piezas, modelos, hechas = {}, {}, {}, [], {}, []
+    D = dict(escena=nombre, clima=sc.get('clima', 'noche_luna'), luces=[], aguas=[], sonidos=[], nieblas=[], exposiciones=[], lugares={}, camaras={}, inicio=None, aviso=None)
+    if sc.get('clima_cambios'):
+        D['clima_cambios'] = json.loads(sc['clima_cambios'])
+
+    def clave(m):
+        k = slug(m.name) if m else 'SinMaterial'
+        if k not in MAT:
+            MAT[k] = propias.get(k) or de_blender(m)
+            mats[k] = bpy.data.materials.get(k) or bpy.data.materials.new(k)
+            if k not in propias:
+                print('  sin receta, uso la de Blender:', k)
+        return k
+
+    obs = [o for o in sc.objects if not o.hide_render and o.visible_get()]
+    for ob in obs:
+        q, n = props(ob), ob.name
+        if ob.type == 'EMPTY':
+            c, k = caja_de(ob), re.sub(r'\.\d+$', '', n)
+            pos = llano(ob.matrix_world.translation)
+            if k == 'INICIO':
+                d = ob.matrix_world.to_3x3() @ Vector((0, 1, 0))
+                D['inicio'] = dict(pos=pos, rumbo=round(math.degrees(math.atan2(d.y, d.x)), 2))
+            elif k.startswith('LUGAR_'):
+                D['lugares'][n[6:]] = pos
+            elif k.startswith('AGUA_'):
+                D['aguas'].append(dict(nombre=n[5:], caja=c, **q))
+            elif k.startswith('SONIDO_'):
+                D['sonidos'].append(dict(nombre=k[7:], caja=c, **q))
+            elif k.startswith('NIEBLA_'):
+                D['nieblas'].append(dict(nombre=n[7:], cajas=[c], **q))
+            elif k.startswith('EXPOSICION_'):
+                D['exposiciones'].append(dict(nombre=n[11:], caja=c, **q))
+            elif k == 'AVISO':
+                D['aviso'] = dict(caja=c, **q)
+        elif ob.type == 'CAMERA':
+            d = ob.matrix_world.to_3x3() @ Vector((0, 0, -1))
+            D['camaras'][n] = dict(pos=llano(ob.matrix_world.translation), mira=llano(ob.matrix_world.translation + d * 5), fov=round(math.degrees(ob.data.angle_x), 1))
+        elif ob.type == 'LIGHT':
+            l, m = ob.data, ob.matrix_world.to_3x3()
+            q = {**props(l), **q}
+            if l.type == 'SUN':
+                print('  el sol y la luna los pone el clima de la escena; no exporto', n)
+                continue
+            if 'lumenes' not in q:
+                print('  ATENCIÓN: la luz', n, 'no tiene «lumenes»; estimo a partir de los vatios')
+            e = dict(nombre=n, tipo=dict(POINT='point', SPOT='spot', AREA='rect')[l.type], pos=llano(ob.matrix_world.translation), dir=llano((m @ Vector((0, 0, -1))).normalized()), der=llano((m @ Vector((1, 0, 0))).normalized()),
+                     lumenes=q.get('lumenes', round(l.energy * 10, 1)), temp=q.get('temperatura', 2700.), color=[round(float(v), 3) for v in l.color], radio=q.get('radio', 9.), niebla=q.get('niebla', 1.), sombra=q.get('sombra', not q.get('sin_sombra', False)))
+            if l.type == 'AREA':
+                e['tam'] = [round(float(l.size), 3), round(float(l.size_y if l.shape in ('RECTANGLE', 'ELLIPSE') else l.size), 3)]
+            elif l.type == 'SPOT':
+                e['cono'] = [round(math.degrees(l.spot_size) / 2 * (1 - l.spot_blend), 1), round(math.degrees(l.spot_size) / 2, 1)]
+            e.update({k: q[k] for k in ('ies', 'etiquetas', 'bulbo') if k in q})
+            D['luces'].append(e)
+        elif ob.type in VISIBLES:
+            suelta = any(k in q for k in ('modelo', 'puerta', 'movil', 'etiquetas'))
+            if suelta:
+                k = ('MD_' + slug(str(q['modelo']) if isinstance(q.get('modelo'), str) else ob.data.name)) if not q.get('puerta') else 'PT_' + slug(n)
+                if k not in modelos:
+                    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), depsgraph=dg)
+                    ks = [clave(m) for m in me.materials] or [clave(None)]
+                    for i, x in enumerate(ks):
+                        if i < len(me.materials):
+                            me.materials[i] = mats[x]
+                        else:
+                            me.materials.append(mats[x])
+                    propia = bool(q.get('modelo')) and len(me.uv_layers) > 0
+                    if not propia:
+                        terminar(me, MAT[ks[0]])
+                    if not me.color_attributes:
+                        a = me.color_attributes.new('Variacion', 'BYTE_COLOR', 'CORNER')
+                        a.data.foreach_set('color', np.tile(np.array([.5, .5, .5, 1.], 'f'), len(me.loops)))
+                    me.name = k
+                    o = bpy.data.objects.new(k, me)
+                    sc.collection.objects.link(o)
+                    modelos[k] = dict(materiales=ks, sin_choque=bool(q.get('sin_choque')), sin_sombra=bool(q.get('sin_sombra')))
+                    hechas.append(o)
+                loc, rot, esc = ob.matrix_world.decompose()
+                et = list(q.get('etiquetas', []))
+                if q.get('puerta'):
+                    et.append('puerta:%.1f:%.1f' % (-float(q['puerta']), q.get('radio', 2.2)))        # el giro cambia de signo al pasar a Unreal
+                piezas.append(dict(malla=k, nombre=n, pos=llano(loc), giro=llano(rot), escala=llano(esc), movil=bool(q.get('puerta') or q.get('movil')), etiquetas=et, carpeta='Piezas/' + zona(ob)))
+                continue
+            me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), depsgraph=dg)
+            z, sin = zona(ob), q.get('sin_choque', False)
+            for m, P, lv, lt, c in trozos(ob, me):
+                # Las caras de una misma pieza comparten tono: una tabla, una teja o un ladrillo se distinguen de sus vecinos.
+                grupos.setdefault((z, clave(m), bool(sin)), []).append((P, lv, lt, c, RNG.random(2)))
+            bpy.data.meshes.remove(me)
+    if not D['inicio']:
+        sys.exit('Falta el vacío INICIO: el juego no sabe dónde empezar.')
+    M, lo, hi = {}, np.full(3, 1e9), np.full(3, -1e9)
+    for (z, k, sin), partes in sorted(grupos.items()):
+        n = 'SM_%s_%s%s' % (z, k, '_Libre' if sin else '')
+        o = juntar(n, partes, mats[k])
+        terminar(o.data, MAT[k])
+        p = coords(o.data)
+        lo, hi = np.minimum(lo, p.min(0)), np.maximum(hi, p.max(0))
+        r = MAT[k]
+        M[n] = dict(materiales=[k], sin_choque=bool(sin or r.get('choque') is False or r.get('tipo') == 'hoja'), sin_sombra=r.get('sombra') is False)
+        hechas.append(o)
+    M.update(modelos)
+    if len(hechas) == 1:
+        # A un FBX con una sola malla Unreal le pone el nombre del archivo.
+        x = hechas[0].copy()
+        x.data, x.name = x.data.copy(), 'SM_Relleno'
+        sc.collection.objects.link(x)
+        hechas.append(x)
+    D.update(mallas=M, piezas=piezas, materiales=MAT, caja=[round(float(v), 2) for v in (lo[0] - .5, hi[0] + .5, lo[1] - .5, hi[1] + .5, lo[2] - .5, hi[2] + 6.)])
+    bpy.context.view_layer.update()
+    for o in bpy.context.view_layer.objects:
+        if o:
+            o.select_set(False)
+    for o in hechas:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = hechas[0]
+    out = j.dir_importar / 'Escenas'
+    out.mkdir(parents=True, exist_ok=True)
+    bpy.ops.export_scene.fbx(filepath=str(out / (nombre + '.fbx')), use_selection=True, object_types={'MESH'}, apply_unit_scale=True, apply_scale_options='FBX_SCALE_UNITS', axis_forward='-Z', axis_up='Y',
+                             mesh_smooth_type='FACE', use_mesh_modifiers=False, colors_type='LINEAR', add_leaf_bones=False, path_mode='STRIP', use_triangles=False)
+    (out / (nombre + '.json')).write_text(json.dumps(D, ensure_ascii=False, indent=1), 'utf-8')
+    tri = sum(len(p.vertices) - 2 for o in hechas for p in o.data.polygons)
+    # Las mallas unidas eran solo para exportar: si quedan, la escena se ve doble.
+    for me in [o.data for o in hechas]:
+        bpy.data.meshes.remove(me)
+    print('EXPORTADO %s: %d mallas, %d piezas, %d triángulos, %d luces, %d aguas, %d sonidos, %d cámaras, %d lugares' % (
+        nombre, len(M), len(piezas), tri, len(D['luces']), len(D['aguas']), len(D['sonidos']), len(D['camaras']), len(D['lugares'])))
+    print('materiales:', ', '.join(sorted(MAT)))
+    return D
+
+
+if __name__ == '__main__':
+    a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+    if not a:
+        sys.exit(__doc__)
+    exportar(a[0])
