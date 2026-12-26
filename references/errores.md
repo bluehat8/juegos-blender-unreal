@@ -64,6 +64,7 @@ Buscá el síntoma. Lo que dice **[resuelto]** ya está dentro de los scripts: s
 |---|---|---|
 | `Object of type float32 is not JSON serializable` | numpy, vectores y propiedades de Blender | `llano()` **[resuelto]** |
 | `None` en `view_layer.objects` | Vista sin actualizar tras borrar | `view_layer.update()` y saltar los None |
+| Importar muchas mallas tarda minutos (146 mallas: 7) | Cada malla se armaba tres veces, y el campo de distancia se calculaba dos | Nanite se anota sin avisar, el campo se calcula una sola vez y se guarda todo al final: bajó a 6 min. Si solo cambiaron luces o lugares, `importar:Escena:mapa` tarda segundos **[resuelto en parte]** |
 | Exportar tarda minutos | Unir con operadores | Unir con numpy: de 4,5 min a 15 s **[resuelto]** |
 | Costuras en una tela | Cada cara quedó suelta | Soldar por distancia antes de simular |
 | Brazos deformes al animar | Se emparejan huesos por posición | Emparejar por nombre |

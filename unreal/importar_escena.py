@@ -29,17 +29,18 @@ def mallas():
     t = U.AssetImportTask()
     L.poner(t, filename=f, destination_path=MALLAS, automated=True, replace_existing=True, save=True, options=L.opciones_fbx())
     L.AT.import_asset_tasks([t])
-    falta = 0
+    listas = []
     for k, q in D['mallas'].items():
         n = nombre_real(k)
         a = L.EAL.load_asset(MALLAS + '/' + n) if n else None
         if not isinstance(a, U.StaticMesh):
             L.log('FALTA la malla', k, type(a).__name__)
-            falta += 1
             continue
         L.malla_lista(a, all(D['materiales'].get(m, {}).get('tipo') not in SIN_NANITE and not D['materiales'].get(m, {}).get('texturas', {}).get('Alfa') for m in q['materiales']))
-        L.EAL.save_loaded_asset(a, False)
-    L.log('mallas', len(D['mallas']) - falta, 'de', len(D['mallas']))
+        listas.append(a)
+    # Guardar obliga a esperar el cálculo de esa malla: primero se piden todas (van en paralelo) y recién después se guardan.
+    L.EAL.save_loaded_assets(listas, False)
+    L.log('mallas', len(listas), 'de', len(D['mallas']))
 
 
 def materiales():

@@ -135,7 +135,7 @@ def opciones_fbx():
     poner(ui, import_mesh=True, import_as_skeletal=False, import_materials=False, import_textures=False, import_animations=False,
           mesh_type_to_import=U.FBXImportType.FBXIT_STATIC_MESH, automated_import_should_detect_type=False)
     poner(ui.get_editor_property('static_mesh_import_data'), combine_meshes=False, generate_lightmap_u_vs=False, auto_generate_collision=False, convert_scene=True,
-          convert_scene_unit=True, remove_degenerates=True, vertex_color_import_option=U.VertexColorImportOption.REPLACE, normal_import_method=U.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS)
+          convert_scene_unit=True, remove_degenerates=True, distance_field_resolution_scale=0., vertex_color_import_option=U.VertexColorImportOption.REPLACE, normal_import_method=U.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS)
     return ui
 
 
@@ -153,7 +153,8 @@ def malla_lista(a, nanite=True):
     a.set_editor_property('nanite_settings', s, U.PropertyAccessChangeNotifyMode.NEVER)
     sm = U.get_editor_subsystem(U.StaticMeshEditorSubsystem)
     b = sm.get_lod_build_settings(a, 0)
-    poner(b, generate_distance_field_as_if_two_sided=True)
+    # El campo de distancia (lo usa la luz) es lo más lento, unos 5 s por malla: se importa sin él y se hace una sola vez, acá.
+    poner(b, generate_distance_field_as_if_two_sided=True, distance_field_resolution_scale=1.)
     sm.set_lod_build_settings(a, 0, b)
 
 
