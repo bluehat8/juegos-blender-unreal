@@ -16,13 +16,14 @@ import juego_base as B
 import juego_eventos as EV
 import juego_linterna as L
 import juego_nado as N
+import juego_pasos as P
 
 FUERZA, MANO = float(B.DATOS.get('camara', 1.)), float(B.DATOS.get('mano', 1.))       # intensidad general; cuánto tiembla la mano
 ASOMA, INCLINA, BAJA, MARGEN = 30., 8., 5., 14.                                       # asomarse: cm de costado, grados, cm que baja; cm que se queda antes de la pared
 VUELTA = .40                                                                          # segundos de la media vuelta
 SALIDA = dict(x=0., y=0., z=0., pitch=0., yaw=0., roll=0., fov=1.)                    # lo que se le suma a la vista en este cuadro
 LIMPIO = dict(w=None, mod=None, t=0., nivel=FUERZA, m=False, pie=0., anda=0., miedo=0., base=0., trauma=0., asoma=0., lado=0., giro=0., ry=None, vf=0., caia=0.,
-              z=[0., 0.], cab=[0., 0.], x=False, vuelta=None, hechos=0, mira=None, manda=0., aire=0.)
+              z=[0., 0.], cab=[0., 0.], x=False, vuelta=None, hechos=0, mira=None, manda=0., aire=0., cuenta=0, cierra=None)
 E = dict(LIMPIO, z=[0., 0.], cab=[0., 0.])
 
 
@@ -196,7 +197,22 @@ def cuadro(dt):
     # Paso: más largo cuanto más rápido, como el de una persona. En los enteros apoya el pie.
     E['anda'] = suave(E['anda'], min(1.7, rap / max(N.PASO, 1.)) if piso and rap > 15. else 0., 7., dt)
     if piso and rap > 15.:
-        E['pie'] += rap * dt / (60. + .16 * rap)
+        x = rap * dt / (60. + .16 * rap)
+        E['pie'] += x
+        k = int(E['pie'] + .5 * x)                   # el apoyo suena en el cuadro más cercano a cuando la vista llega abajo
+        if k != E['cuenta']:
+            E.update(cuenta=k)
+            P.pisar(w, c, (.34 + .30 * rap / max(N.PASO, 1.)) * (1.12 if k % 2 else .90), .95 if k % 2 else 1.03)
+        E['cierra'] = .15
+    elif E['cierra'] is not None:
+        E['cierra'] -= dt
+        if E['cierra'] <= 0.:                        # al parar, el pie que quedó atrás se junta con el otro
+            if piso and E['pie'] - E['cuenta'] > .2:
+                P.pisar(w, c, .30, 1.05)
+                E['z'][1] -= 7.
+                E['pie'] = float(E['cuenta'] + 1)
+                E['cuenta'] += 1
+            E['cierra'] = None
     q, i = E['anda'] * (1. + .25 * f), 2. * math.pi * E['pie']
     pesa = 1.18 if int(E['pie'] + .5) % 2 else .86                                   # una pierna pisa más que la otra: parejo parece una máquina
     baja = -.5 * (math.cos(i) + .28 * math.cos(2. * i))
@@ -207,6 +223,7 @@ def cuadro(dt):
         if E['caia'] < -180.:
             E['z'][1] += max(-105., E['caia'] * .13)
             E['cab'][1] -= min(24., -E['caia'] * .03)
+            P.pisar(w, c, min(1.1, .5 - E['caia'] / 900.), .86)
         E['cab'][1] += max(-14., min(14., (ad - E['vf']) * .042))
     E['vf'], E['caia'] = ad, 0. if piso or agua else v.z
     resorte(E['z'], dt)

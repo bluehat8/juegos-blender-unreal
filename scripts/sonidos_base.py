@@ -163,8 +163,54 @@ def revela():
     return x + .25 * sum(np.sin(2 * np.pi * f * t + i) for i, f in enumerate((61.7, 65.4, 92.5))) * np.exp(-t * 1.1) * np.minimum(t / .02, 1)
 
 
+def paso(piso, k):
+    """Una pisada: el talón, el pie que rueda y la punta. k cambia todo un poco: dos iguales seguidas suenan a grabación."""
+    r = np.random.default_rng(700 + 31 * k + dict(Tierra=0, Piedra=1000, Madera=2000)[piso])
+    n = int(.42 * SR)
+    t, x = np.arange(n) / SR, np.zeros(n)
+    punta = r.uniform(.095, .135)
+
+    def golpe(t0, v, hz, dura, f0, f1, seco):
+        """Cuerpo grave que cae de tono, más el roce de la suela."""
+        q = np.maximum(t - t0, 0.)
+        on = (t >= t0) * np.minimum(q / .0015, 1.)
+        fase = 2 * np.pi * (hz * q + hz * .55 * dura * (1 - np.exp(-q / dura)))
+        return v * on * (np.sin(fase) * np.exp(-q / dura) + seco * ruido(n, f0, f1, int(r.integers(1e6)), .35) * np.exp(-q / (dura * .55)))
+
+    def granos(t0, t1, cuantos, v, f0, f1):
+        """Arenilla: muchos chasquidos mínimos, más juntos al principio."""
+        for _ in range(cuantos):
+            m = int(r.uniform(.0008, .0045) * SR)
+            i = int((t0 + (t1 - t0) * r.random() ** 1.5) * SR)
+            poner(x, ruido(max(m, 64), f0, f1, int(r.integers(1e6))) * np.exp(-np.arange(max(m, 64)) / max(m, 64) * 4.5), i, v * r.uniform(.25, 1.))
+    if piso == 'Tierra':
+        x += golpe(.004, 1., r.uniform(58, 72), .034, 90, 900, .55) + golpe(punta, .38, r.uniform(75, 92), .026, 160, 1500, .75)
+        granos(.0, .26, int(r.integers(70, 100)), .30, 700, 5200)
+        q = np.clip((t - .03) / .05, 0, 1) * np.exp(-np.maximum(t - .08, 0) / .06)
+        x += .16 * q * ruido(n, 500, 3200, int(r.integers(1e6)), .5)                  # el pie arrastra apenas
+    elif piso == 'Piedra':
+        x += golpe(.003, .75, r.uniform(120, 150), .018, 700, 4200, 1.0) + golpe(punta, .42, r.uniform(165, 200), .014, 900, 5200, 1.1)
+        for hz, v, d in ((r.uniform(390, 460), .26, .022), (r.uniform(860, 990), .14, .012)):
+            q = np.maximum(t - .003, 0.)
+            x += v * (t >= .003) * np.sin(2 * np.pi * hz * q) * np.exp(-q / d)
+        granos(.01, .20, int(r.integers(22, 38)), .16, 1800, 8000)
+    else:
+        x += golpe(.003, .7, r.uniform(84, 100), .050, 200, 1700, .5) + golpe(punta, .36, r.uniform(110, 130), .036, 300, 2200, .5)
+        for hz, v, d in ((158, .42, .075), (251, .30, .055), (417, .17, .034), (655, .09, .020)):    # la tabla, hueca abajo
+            q = np.maximum(t - .003, 0.)
+            x += v * (t >= .003) * np.sin(2 * np.pi * hz * r.uniform(.95, 1.05) * q) * np.exp(-q / d)
+        if k % 4 == 3:                                                                               # una de cada cuatro, cruje
+            q = np.clip((t - .10) / .24, 0, 1)
+            f = 2 * np.pi * np.cumsum(330 + 210 * q + 24 * np.sin(2 * np.pi * 19 * t)) / SR
+            x += .20 * np.sin(np.pi * q) ** 2 * sum(np.sin(f * a) / a for a in (1, 2, 3, 5))
+        granos(.01, .16, 14, .08, 1200, 5000)
+    return x * np.minimum((.42 - t) / .06, 1.)
+
+
+PISOS, VARIANTES = dict(Tierra=-27, Piedra=-29, Madera=-26), 4
 TODOS = dict(A_Dron=(dron, -24), A_Viento=(viento, -26), A_Grillos=(grillos, -28), A_Lago=(lago, -26), A_Cascada=(cascada, -22), A_BajoAgua=(bajo_agua, -24),
-             A_Zumbido=(zumbido, -32), A_Carreta=(carreta, -24), A_Chapuzon=(chapuzon, -20), A_Linterna=(linterna, -24), A_Revela=(revela, -17))
+             A_Zumbido=(zumbido, -32), A_Carreta=(carreta, -24), A_Chapuzon=(chapuzon, -20), A_Linterna=(linterna, -24), A_Revela=(revela, -17),
+             **{'A_Paso_%s_%d' % (p, k + 1): ((lambda p=p, k=k: paso(p, k)), db) for p, db in PISOS.items() for k in range(VARIANTES)})
 if __name__ == '__main__':
     arg = sys.argv[1:]
     if arg and arg[0] not in TODOS:

@@ -11,6 +11,7 @@ import juego_camara as CAM
 import juego_eventos as EV
 import juego_linterna as F
 import juego_nado as N
+import juego_pasos as PS
 
 G, V = U.GameplayStatics, U.Vector
 J = json.load(open(JUEGO_JSON, encoding='utf-8'))
@@ -209,6 +210,19 @@ def linterna():
         di(linterna='aviso', bien=F.E['op'] > .5 or bool(a.get('buceando')) and N.E['modo'] != 'agua', opacidad=round(F.E['op'], 2), modo=N.E['modo'])
 
 
+def de_cero():
+    """Otra prueba pudo haber disparado eventos o hecho pasar a la carreta (que además atrae la mirada): todo vuelve al principio."""
+    EV.E.update(hechos=[], cola=[])
+    for q in EV.E['ev'].values():
+        q.update(dentro=False, listo=False)
+    for k in EV.E['cam'].values():
+        if k.estado != 'quieto':
+            k.quieta()
+            k.estado, k.s = 'quieto', 0.
+            for o in k.piezas.values():
+                o[0].set_actor_hidden_in_game(not k.visible())
+
+
 def zonas(L):
     """Entra a cada zona y mira si se disparó."""
     for n, q in L:
@@ -229,16 +243,7 @@ def zonas(L):
 def eventos():
     """Entra a cada zona, mira si se disparó, y sigue a cada cosa que recorre un camino: que ande a su velocidad, que suene y que termine como se pidió."""
     yield from espera(1.5)
-    # Otra prueba pudo haber disparado eventos o hecho pasar a la carreta: todo vuelve a cero.
-    EV.E.update(hechos=[], cola=[])
-    for q in EV.E['ev'].values():
-        q.update(dentro=False, listo=False)
-    for k in EV.E['cam'].values():
-        if k.estado != 'quieto':
-            k.quieta()
-            k.estado, k.s = 'quieto', 0.
-            for o in k.piezas.values():
-                o[0].set_actor_hidden_in_game(not k.visible())
+    de_cero()
     # Lo que espera a que termine otra cosa («tras») se prueba al final, cuando esa cosa ya pasó.
     yield from zonas([(n, q) for n, q in EV.E['ev'].items() if not q.get('tras')])
     for n, k in EV.E['cam'].items():
@@ -356,6 +361,7 @@ def camara():
     if i:
         c.set_actor_location(V(i['pos'][0] * 100, -i['pos'][1] * 100, i['pos'][2] * 100 + 100), False, True)
         pc.set_control_rotation(U.Rotator(0., 0., -i.get('rumbo', 0.)))
+    de_cero()
     yield from espera(2.)
     CAM.E.update(miedo=0., base=0.)
     p0, r0 = c.get_actor_location(), pc.get_control_rotation()
@@ -372,7 +378,7 @@ def camara():
     d = (c.get_actor_location() - p0).length() / 100
     r = pc.get_control_rotation()
     A = an(S, 0)
-    di(camara='caminando', bien=1.2 < A < 6. and 1.5 < pasos(S) / 4. < 2.8 and an(S, 4) < 2.5 and abs(gr(r.yaw - r0.yaw)) < .01 and 5. < d < 5. * N.PASO / 100 + 1., pasos_por_s=round(pasos(S) / 4., 2), metros=round(d, 1), **red(S))
+    di(camara='caminando', bien=1.2 < A < 6. and 1.5 < pasos(S) / 4. < 2.8 and an(S, 4) < 2.5 and abs(gr(r.yaw - r0.yaw)) < .01 and 5. < d < 5. * N.PASO / 100 + 1., pasos_por_s=round(pasos(S) / 4., 2), metros=round(d, 1), se_va_la_mirada=round(gr(r.yaw - r0.yaw), 2), **red(S))
     S = yield from medir(1., avance=1., fuerte=1.)
     S = yield from medir(3., avance=1., fuerte=1.)
     di(camara='corriendo', bien=A * 1.2 < an(S, 0) < 9. and 2.2 < pasos(S) / 3. < 3.8, pasos_por_s=round(pasos(S) / 3., 2), **red(S))
@@ -442,11 +448,73 @@ def camara():
     di(camara='vuelve al 100 %', bien=CAM.E['nivel'] == n0, nivel=CAM.E['nivel'])
 
 
+def pasos():
+    """Cada paso suena cuando la vista llega abajo, y con el sonido de lo que se pisa."""
+    g = G.get_player_camera_manager(w, 0)
+    ojo = c.get_component_by_class(U.CameraComponent)
+    i = D[0].get('inicio')
+    if i:
+        c.set_actor_location(V(i['pos'][0] * 100, -i['pos'][1] * 100, i['pos'][2] * 100 + 100), False, True)
+        pc.set_control_rotation(U.Rotator(0., 0., -i.get('rumbo', 0.)))
+    yield from espera(2.)
+
+    def camina(s, fuerte=0.):
+        teclas(avance=1., fuerte=fuerte)
+        t, Z = 0., []
+        while t < s:
+            t += dt()
+            r = pc.get_control_rotation().get_forward_vector()
+            c.add_movement_input(V(r.x, r.y, 0.), 1.)
+            yield
+            Z.append((G.get_time_seconds(w), g.get_camera_location().z - ojo.get_world_location().z))
+        return Z
+    for nombre, f in (('caminando', 0.), ('corriendo', 1.)):
+        yield from camina(1., f)
+        n = len(PS.E['reg'])
+        Z = yield from camina(3.5, f)
+        R = PS.E['reg'][n:]
+        medio = sum(z for _, z in Z) / len(Z)
+        B0 = [Z[k][0] for k in range(2, len(Z) - 2) if Z[k][1] == min(z for _, z in Z[k - 2:k + 3]) and Z[k][1] < medio]
+        E1 = [min(abs(a - b[0]) for b in R) * 1000 if R else 999 for a in B0]
+        di(pasos=nombre, bien=bool(R) and abs(len(R) - len(B0)) <= 1 and max(E1) < 75. and all(a[1:3] != b[1:3] for a, b in zip(R, R[1:])), suenan=len(R), baja_la_vista=len(B0), desfase_ms=round(max(E1)) if E1 else None, piso=sorted({r[1] for r in R}))
+    n = len(PS.E['reg'])
+    yield from espera(1.5)
+    di(pasos='al parar', bien=len(PS.E['reg']) - n <= 1, suenan=len(PS.E['reg']) - n)
+    L = {}
+    for k, p in ((k, p) for d in D for k, p in d.get('lugares', {}).items()):
+        c.set_actor_location(V(p[0] * 100, -p[1] * 100, p[2] * 100 + 100), False, True)
+        yield from espera(.5)
+        q = PS.piso(w, c)
+        L[k] = q
+        falta = [x for x in range(1, PS.VARIANTES + 1) if q and not B.recurso('Sonidos/A_Paso_%s_%d' % (q, x))]
+        if not q or falta:
+            di(pasos='piso de ' + k, bien=False, piso=q, faltan=falta)
+    di(pasos='pisos', bien=True, **L)
+    # Pisos al revés: rayos hacia abajo por toda la escena; lo que se toca desde arriba tiene que mirar hacia arriba, o no deja subirse.
+    b = D[0]['caja']
+    malos, tocados = {}, 0
+    for i in range(48):
+        for j in range(48):
+            x, y, z = b[0] + (b[1] - b[0]) * (i + .5) / 48, b[2] + (b[3] - b[2]) * (j + .5) / 48, b[5]
+            for _ in range(6):
+                r = U.SystemLibrary.line_trace_single(w, V(x * 100, -y * 100, z * 100), V(x * 100, -y * 100, b[4] * 100 - 50), U.TraceTypeQuery.TRACE_TYPE_QUERY1, True, [c], U.DrawDebugTrace.NONE, True)
+                h = r.to_tuple() if r else None
+                if not h or not h[0]:
+                    break
+                tocados += 1
+                if h[7].z < -.3:
+                    n = h[10].get_owner().get_actor_label() if h[10] else '?'
+                    malos[n] = malos.get(n, 0) + 1
+                z = h[5].z / 100 - .02
+        yield
+    di(pasos='nada mira al revés', bien=tocados > 50 and sum(malos.values()) <= tocados * .002, tocados=tocados, al_reves=malos)
+
+
 def guion():
     while not N.M:
         yield
     for k in QUE:
-        yield from dict(aguas=aguas, rutas=rutas, linterna=linterna, eventos=eventos, revela=revela, camara=camara)[k]()
+        yield from dict(aguas=aguas, rutas=rutas, linterna=linterna, eventos=eventos, revela=revela, camara=camara, pasos=pasos)[k]()
     di(fin=True, cuadros_por_segundo=round(T['n'] / max(T['dt'], 1e-6), 1), errores=B.ERRORES)
 
 

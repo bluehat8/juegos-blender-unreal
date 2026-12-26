@@ -71,6 +71,10 @@ Buscá el síntoma. Lo que dice **[resuelto]** ya está dentro de los scripts: s
 | Costuras en una tela | Cada cara quedó suelta | Soldar por distancia antes de simular |
 | Brazos deformes al animar | Se emparejan huesos por posición | Emparejar por nombre |
 | En una prueba, el cuerpo salta varios metros solo | Se lo puso adentro del piso y Unreal lo saca a empujones | Buscar el suelo con un rayo y apoyarlo **[resuelto en prueba_juego.py]** |
+| El personaje no sube a una vereda o un escalón bajo, aunque `max_step_height` alcance | La pieza tiene las caras hacia adentro: se ve bien, pero su tapa cuenta como techo | El exportador las da vuelta y avisa; `probar.py X pasos` busca pisos al revés **[resuelto]** |
+| Una prueba falla solo si corre después de otra | La anterior dejó un evento disparado (la carreta pasando atrae la mirada) | Cada prueba arranca con `de_cero()` **[resuelto en prueba_juego.py]** |
+| `unreal` no tiene `AudioMixerBlueprintLibrary` | En Python las bibliotecas pierden «Blueprint» del nombre | `unreal.AudioMixerLibrary` |
+| El juego grabado cuadro por cuadro no tiene sonido, o sale corrido | El audio va con el reloj real | Lanzarlo con `-NonRealtimeAudio` y grabar con `start_recording_output`; el `.wav` solo se puede guardar dentro de `Saved/BouncedWavFiles` **[resuelto en grabar.py]** |
 | En un video grabado cuadro por cuadro, los objetos van más rápido que el jugador | Los módulos usan el reloj real y el mundo va a paso fijo | `juego_base.FIJO = 1/30` mientras se graba **[resuelto en grabar.py]** |
 | `x = algo.strips or otro` falla con una colección vacía de Blender | Una colección vacía cuenta como falsa | Preguntar con `hasattr` |
 

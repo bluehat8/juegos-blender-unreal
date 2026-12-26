@@ -1,6 +1,7 @@
 """Arma un mapa con lo que dejó blender/exportar.py: Escenas/<Escena>.fbx (mallas) y .json (materiales, luces, aguas, sonidos, cámaras).
 Lo llama scripts/sesion.py, que pone ESCENA, PASOS (texturas, mallas, materiales, mapa o todo), REGISTRO y JUEGO_JSON.
 """
+import glob
 import importlib
 import json
 import math
@@ -115,8 +116,9 @@ def datos():
     """Lo que el juego necesita saber de este mapa queda en Content/Python/juego_datos.json."""
     f = os.path.join(os.path.dirname(L.J['proyecto']), 'Content', 'Python', 'juego_datos.json')
     q = json.load(open(f, encoding='utf-8'))
-    q.update(contenido=L.G['C'], paso=L.J['paso'], apuro=L.J['apuro'], camara=L.J.get('camara', 1.), mano=L.J.get('mano', 1.))
-    q.setdefault('mapas', {})[ESCENA] = dict(niebla=NIEBLA, zonas=D.get('nieblas', []), aviso=D.get('aviso'), eventos=D.get('eventos', {}), caminos=D.get('caminos', {}))
+    q.update(contenido=L.G['C'], paso=L.J['paso'], apuro=L.J['apuro'], camara=L.J.get('camara', 1.), mano=L.J.get('mano', 1.), pasos=L.J.get('pasos', 1.))
+    q.setdefault('mapas', {})[ESCENA] = dict(niebla=NIEBLA, zonas=D.get('nieblas', []), aviso=D.get('aviso'), eventos=D.get('eventos', {}), caminos=D.get('caminos', {}),
+                                             pisos={k: v['pisa'] for k, v in D['materiales'].items() if v.get('pisa')})
     json.dump(q, open(f, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
 
 
@@ -154,6 +156,8 @@ def mapa():
         L.sonido(n, None, bucle=False)
     if any(q.get('revela') for q in D.get('caminos', {}).values()):
         L.sonido('A_Revela', None, bucle=False)
+    for f in sorted(glob.glob(os.path.join(L.G['SRC'], 'Sonidos', 'A_Paso_*.wav'))):
+        L.sonido(os.path.basename(f)[:-4], None, bucle=False)
     L.linterna()
     i = D['inicio']
     s = L.crear(U.PlayerStart, L.P(i['pos'][0], i['pos'][1], i['pos'][2] + 1.), U.Rotator(0, 0, -i.get('rumbo', 0.)), 'Inicio', 'Jugador')

@@ -127,8 +127,8 @@ def tabla(nombre, a, b, ancho, grueso, mat, zona, arriba=(0, 0, 1), alabeo=.008,
         V += [p - s * w / 2 - e, p + s * w / 2 + e, p + s * w / 2 + e - t * grueso, p - s * w / 2 - e - t * grueso]
     for i in range(n):
         q = i * 4
-        F += [(q + m, q + (m + 1) % 4, q + 4 + (m + 1) % 4, q + 4 + m)[::-1] for m in range(4)]
-    F += [(0, 1, 2, 3), (n * 4 + 3, n * 4 + 2, n * 4 + 1, n * 4)]
+        F += [(q + m, q + (m + 1) % 4, q + 4 + (m + 1) % 4, q + 4 + m) for m in range(4)]
+    F += [(3, 2, 1, 0), (n * 4, n * 4 + 1, n * 4 + 2, n * 4 + 3)]
     return malla(nombre, V, F, mat, zona, **props)
 
 

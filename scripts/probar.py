@@ -4,6 +4,7 @@
   python probar.py Calle eventos         cada zona de evento se dispara y cada cosa recorre su camino
   python probar.py Calle revela          lo que se detiene a mirar: sigue si no lo alumbran, y muestra la cara si lo alumbran
   python probar.py Calle camara          la cámara respira, pisa, se asoma sin atravesar paredes, da la vuelta y al 0 % queda quieta
+  python probar.py Calle pasos           cada paso suena cuando la vista baja, y según lo que se pisa
   python probar.py Laguna aguas rutas linterna eventos
 Los resultados van saliendo línea por línea; las que empiezan con FALLA son las que hay que mirar.
 """
@@ -20,7 +21,7 @@ exigir_cerrado()
 log = j.registros / 'prueba.log'
 log.unlink(missing_ok=True)
 t0 = time.time()
-p = lanzar_juego(j, '%s/Mapas/%s' % (j.contenido, sys.argv[1]), audio=bool({'eventos', 'revela'} & set(sys.argv[2:])))
+p = lanzar_juego(j, '%s/Mapas/%s' % (j.contenido, sys.argv[1]), audio=bool({'eventos', 'revela', 'pasos'} & set(sys.argv[2:])))
 gpu = Termometro(j.gpu_max, p)
 gpu.start()
 u = Unreal(j)

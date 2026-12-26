@@ -111,6 +111,49 @@ def zona(ob):
     return 'General'
 
 
+def al_derecho(me):
+    """Da vuelta las piezas cerradas que tienen las caras hacia adentro. No se nota a la vista (los materiales se dibujan de los dos lados),
+    pero Unreal lee su tapa como un techo: el personaje no puede subirse a esa vereda ni a ese escalón. Devuelve (corregidas, dudosas)."""
+    n = len(me.polygons)
+    if not n:
+        return 0, 0
+    leer = lambda c, k, d, forma=None: (lambda a: (c.foreach_get(k, a), a)[1])(np.empty(d, 'f' if k == 'co' else 'i'))
+    P = leer(me.vertices, 'co', len(me.vertices) * 3).reshape(-1, 3).astype(float)
+    E = leer(me.edges, 'vertices', len(me.edges) * 2).reshape(-1, 2)
+    lv, le = leer(me.loops, 'vertex_index', len(me.loops)), leer(me.loops, 'edge_index', len(me.loops))
+    lt = leer(me.polygons, 'loop_total', n)
+    g = np.arange(len(P))
+    while True:                                                   # cada isla de vértices unidos recibe un número
+        m = np.minimum(g[E[:, 0]], g[E[:, 1]])
+        h = g.copy()
+        np.minimum.at(h, E[:, 0], m)
+        np.minimum.at(h, E[:, 1], m)
+        h = h[h]
+        if (h == g).all():
+            break
+        g = h
+    N = len(P)
+    cerrada = np.bincount(g[E[:, 0]], np.bincount(le, minlength=len(E)) != 2, N) == 0
+    me.calc_loop_triangles()
+    T = leer(me.loop_triangles, 'vertices', len(me.loop_triangles) * 3).reshape(-1, 3)
+    c = P.mean(0)
+    a, b, d = (P[T[:, k]] - c for k in range(3))
+    vol = np.bincount(g[T[:, 0]], np.einsum('ij,ij->i', a, np.cross(b, d)) / 6, N)
+    area = np.bincount(g[T[:, 0]], np.linalg.norm(np.cross(b - a, d - a), axis=1) / 2, N)
+    mal = cerrada & (vol < -1e-9)
+    cuarto = mal & (-2 * vol / np.maximum(area, 1e-9) > .8)       # algo tan ancho puede ser una sala hecha para verse por dentro: no se toca
+    mal &= ~cuarto
+    if mal.any():
+        q = mal[g[lv[np.cumsum(lt) - lt]]]
+        if q.all():
+            me.flip_normals()
+        else:
+            for k in np.flatnonzero(q):
+                me.polygons[int(k)].flip()
+        me.update()
+    return int(mal.sum()), int(cuarto.sum())
+
+
 def trozos(ob, me):
     """Separa una malla por material (en coordenadas de mundo) sin pasar por operadores: es 15 veces más rápido."""
     nl, npol = len(me.loops), len(me.polygons)
@@ -228,6 +271,7 @@ def exportar(nombre, juego=None):
     f = j.ruta.parent / 'materiales.json'
     propias.update(json.loads(f.read_text('utf-8')) if f.exists() else {})
     MAT, mats, grupos, piezas, modelos, hechas = {}, {}, {}, [], {}, []
+    vueltas, dudosas = {}, {}
     D = dict(escena=nombre, clima=sc.get('clima', 'noche_luna'), luces=[], aguas=[], sonidos=[], nieblas=[], exposiciones=[], eventos={}, caminos={}, lugares={}, camaras={}, inicio=None, aviso=None)
     if sc.get('clima_cambios'):
         D['clima_cambios'] = json.loads(sc['clima_cambios'])
@@ -317,11 +361,20 @@ def exportar(nombre, juego=None):
                 piezas.append(dict(malla=k, nombre=n, pos=llano(loc), giro=llano(rot), escala=llano(esc), movil=bool(q.get('puerta') or q.get('movil')), etiquetas=et, carpeta='Piezas/' + zona(ob)))
                 continue
             me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), depsgraph=dg)
+            x = al_derecho(me)
+            for quien, v in zip((vueltas, dudosas), x):
+                if v:
+                    k = re.sub(r'[ _.]*\d+$', '', n)
+                    quien[k] = quien.get(k, 0) + v
             z, sin = zona(ob), q.get('sin_choque', False)
             for m, P, lv, lt, c in trozos(ob, me):
                 # Las caras de una misma pieza comparten tono: una tabla, una teja o un ladrillo se distinguen de sus vecinos.
                 grupos.setdefault((z, clave(m), bool(sin)), []).append((P, lv, lt, c, RNG.random(2)))
             bpy.data.meshes.remove(me)
+    if vueltas:
+        print('  tenían las caras al revés y las di vuelta:', ', '.join('%s (%d)' % q for q in sorted(vueltas.items(), key=lambda q: -q[1])))
+    if dudosas:
+        print('  ATENCIÓN: cerradas, grandes y con las caras hacia adentro. Si no son salas para ver por dentro, dalas vuelta:', ', '.join(sorted(dudosas)))
     if not D['inicio']:
         sys.exit('Falta el vacío INICIO: el juego no sabe dónde empezar.')
     M, lo, hi = {}, np.full(3, 1e9), np.full(3, -1e9)
