@@ -64,7 +64,8 @@ def unir():
             zonas.append({**L.CLIMAS[k]['niebla'], 'cajas': [D[n]['caja']], 'cielo': .12 if k == 'interior' else 1.})
     f = os.path.join(os.path.dirname(L.J['proyecto']), 'Content', 'Python', 'juego_datos.json')
     q = json.load(open(f, encoding='utf-8'))
-    q.setdefault('mapas', {})['Recorrido'] = dict(niebla=niebla, zonas=zonas, aviso=aviso)
+    q.setdefault('mapas', {})['Recorrido'] = dict(niebla=niebla, zonas=zonas, aviso=aviso,
+                                                     eventos={k: v for n in D for k, v in D[n].get('eventos', {}).items()}, caminos={k: v for n in D for k, v in D[n].get('caminos', {}).items()})
     json.dump(q, open(f, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
     L.mapa_de_inicio('Recorrido')
 

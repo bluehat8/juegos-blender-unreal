@@ -7,6 +7,7 @@ import time
 import traceback
 import unreal as U
 import juego_base as B
+import juego_eventos as EV
 import juego_linterna as F
 import juego_nado as N
 
@@ -204,11 +205,52 @@ def linterna():
         di(linterna='aviso', bien=F.E['op'] > .5 or bool(a.get('buceando')) and N.E['modo'] != 'agua', opacidad=round(F.E['op'], 2), modo=N.E['modo'])
 
 
+def zonas(L):
+    """Entra a cada zona y mira si se disparó."""
+    for n, q in L:
+        b = q['caja']
+        x, y, z = (b[0] + b[1]) / 2, (b[2] + b[3]) / 2, min((b[4] + b[5]) / 2, b[4] + 1.2)
+        t, tope = 0., 4. + float(q.get('espera', 0.))
+        while t < tope and n not in EV.E['hechos']:
+            c.set_actor_location(V(x * 100, -y * 100, z * 100) + (V(0, 0, 30000) if q.get('al_salir') and t > 1. else V(0, 0, 0)), False, True)
+            t += dt()
+            yield
+        di(evento=n, bien=n in EV.E['hechos'], tardo_s=round(t, 1), nota='' if n in EV.E['hechos'] else 'espera a «%s»' % q['tras'] if q.get('tras') else '')
+
+
+def eventos():
+    """Entra a cada zona, mira si se disparó, y sigue a cada cosa que recorre un camino: que ande a su velocidad, que suene y que termine como se pidió."""
+    yield from espera(1.5)
+    # Lo que espera a que termine otra cosa («tras») se prueba al final, cuando esa cosa ya pasó.
+    yield from zonas([(n, q) for n, q in EV.E['ev'].items() if not q.get('tras')])
+    for n, k in EV.E['cam'].items():
+        t, tope = 0., 6. + float(k.q.get('espera', 0.))
+        while t < tope and k.estado == 'quieto':
+            t += dt()
+            yield
+        if k.estado == 'quieto':        # lo arranca algo que esta prueba no provocó
+            k.arrancar()
+        s0, t = k.s, 0.
+        yield from espera(.2)
+        while t < 2.5 and k.estado == 'anda':
+            t += dt()
+            yield
+        v = (k.s - s0) / 100 / max(t + .2, .1)
+        a = [p[0] for p in k.piezas.values()]
+        son = [q for q in (o.get_component_by_class(U.AudioComponent) for o in a) if q]
+        di(camino=n, bien=bool(a) and v > .05 and (not son or any(q.is_playing() for q in son)), piezas=len(a), metros=round(k.largo / 100, 1), velocidad=round(v, 2), sonidos=len(son), suena=any(q.is_playing() for q in son))
+        k.s = k.largo - 5.
+        yield from espera(4.)
+        ocultas = sum(bool(o.get_editor_property('hidden')) for o in a)
+        di(camino=n, paso='final', bien=k.estado == 'fin' and ocultas == (0 if k.visible() else len(a)), ocultas=ocultas, estado=k.estado)
+    yield from zonas([(n, q) for n, q in EV.E['ev'].items() if q.get('tras')])
+
+
 def guion():
     while not N.M:
         yield
     for k in QUE:
-        yield from dict(aguas=aguas, rutas=rutas, linterna=linterna)[k]()
+        yield from dict(aguas=aguas, rutas=rutas, linterna=linterna, eventos=eventos)[k]()
     di(fin=True, cuadros_por_segundo=round(T['n'] / max(T['dt'], 1e-6), 1), errores=B.ERRORES)
 
 

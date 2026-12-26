@@ -1,7 +1,8 @@
 """Prueba el juego de verdad, con teclas simuladas y el mismo código que usa la persona al jugar.
   python probar.py Laguna aguas          cada agua: cae, flota, llega al fondo, sube y sale
   python probar.py Laguna rutas          camina las rutas de juego.json: "rutas": {"entrada": [[x,y],[x,y,z],...]}
-  python probar.py Laguna aguas rutas linterna
+  python probar.py Calle eventos         cada zona de evento se dispara y cada cosa recorre su camino
+  python probar.py Laguna aguas rutas linterna eventos
 Los resultados van saliendo línea por línea; las que empiezan con FALLA son las que hay que mirar.
 """
 import json
@@ -17,7 +18,7 @@ exigir_cerrado()
 log = j.registros / 'prueba.log'
 log.unlink(missing_ok=True)
 t0 = time.time()
-p = lanzar_juego(j, '%s/Mapas/%s' % (j.contenido, sys.argv[1]))
+p = lanzar_juego(j, '%s/Mapas/%s' % (j.contenido, sys.argv[1]), audio='eventos' in sys.argv[2:])
 gpu = Termometro(j.gpu_max, p)
 gpu.start()
 u = Unreal(j)

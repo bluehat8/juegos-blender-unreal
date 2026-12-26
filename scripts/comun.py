@@ -104,11 +104,11 @@ def lanzar_editor(j):
     return subprocess.Popen([str(j.exe()), str(j.uproject)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def lanzar_juego(j, mapa, ancho=1280, alto=720, ordenes=()):
-    """El juego de verdad (con Lumen), sin ventana ni sonido y con el tope de cuadros."""
+def lanzar_juego(j, mapa, ancho=1280, alto=720, ordenes=(), audio=False):
+    """El juego de verdad (con Lumen), sin ventana ni sonido y con el tope de cuadros. Con audio=True lo procesa entero, pero no lo manda a los parlantes."""
     o = ','.join(['t.MaxFPS %d' % j.fps, 'DisableAllScreenMessages', *ordenes])
     return subprocess.Popen([str(j.exe()), str(j.uproject), mapa, '-game', '-RenderOffscreen', '-windowed',
-                             '-ResX=%d' % ancho, '-ResY=%d' % alto, '-nosound', '-ExecCmds=' + o],
+                             '-ResX=%d' % ancho, '-ResY=%d' % alto, '-NonRealtimeAudio' if audio else '-nosound', '-ExecCmds=' + o],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 

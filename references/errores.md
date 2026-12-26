@@ -20,6 +20,14 @@ Buscá el síntoma. Lo que dice **[resuelto]** ya está dentro de los scripts: s
 | Rayas o rombos en la primera captura | Sombras a medio calcular | Repetir la misma vista antes de «arreglar» nada |
 | Todo aparece doble en el origen | Quedaron en la escena las mallas unidas para exportar | Borrarlas al terminar **[resuelto]** |
 | Costuras claras en un modelo pintado | Las texturas se mezclan con el fondo en los bordes de la UV | Dilatar el color 64 px fuera de cada isla |
+| Una viga o tronco parece un caño de metal | Brillo parejo a contraluz | Madera vieja: `rugosidad` +0,2 a +0,4, `especular` 0,15–0,25, `contraste` 1,8 |
+| La niebla tapa todo de blanco | Un foco fuerte con mucha `niebla` que cruza hacia la cámara | Bajar los lúmenes del foco y dar la neblina con otra luz, suave y encerrada en el cuarto del fondo |
+| Algo enorme tapa la captura | Es el cuerpo del jugador, parado en INICIO | Se oculta al fotografiar **[resuelto]** |
+| Cambié un valor de un material maestro y la imagen sale igual | Se editó `lib_unreal.py` mientras Unreal importaba, y el material viejo quedó anotado como al día | La versión ahora se calcula al cargar el archivo **[resuelto]**. Igual, no editar scripts durante una importación, y **medir la captura**: un cambio que no mueve ningún número no llegó |
+| Dintel, cruz o repisa que no se ve en un muro | `muro` ondula y se traga lo que sobresale poco | Sacarlo 6 cm o más |
+| Árbol con hojas flotando | `arbol` con pocas hojas | `hojas=0` (palo pelado) o más de 1500 |
+| Huellas o cordones en serrucho en una calle que dobla | `terreno` hace cuadrículas rectas | Hacer la calle recta y doblar los vértices después (`calle_adobe.py`) |
+| `unir`: piezas que faltan | Objetos recién creados en una colección nueva todavía no se seleccionan | **[resuelto]**: actualiza la vista y avisa si algo quedó suelto |
 | Un cartel PNG sale gris | El mundo por defecto de Blender es gris | Fondo negro en el nodo Background **[resuelto]** |
 
 ## Se choca o se traspasa
@@ -27,7 +35,7 @@ Buscá el síntoma. Lo que dice **[resuelto]** ya está dentro de los scripts: s
 |---|---|---|
 | El jugador choca con aire o entra en la pared | Nanite choca contra una versión simplificada | Malla de choque al 100 % (`choque`) **[resuelto]** |
 | Atraviesa una pared desde afuera o nadando | Choque de una sola cara | `double_sided_geometry` **[resuelto]** |
-| Se traba en una puerta que se ve bien | Un filo vertical de 2–4 cm en el piso | Rampa. Con cápsula redondeada, 2,4 cm ya frenan |
+| Se traba en una puerta que se ve bien | Un filo vertical de 2–4 cm en el piso | Rampa. En el paso justo de una puerta, donde la cápsula roza los dos lados, 2,4 cm ya frenan; en lugar abierto se suben escalones de hasta 45 cm (una vereda de 17 cm, sin problema) |
 | Camina sobre el agua | El volumen o la superficie tienen choque | Perfil NoCollision en agua, telas y plantas **[resuelto]** |
 | No llega al fondo del agua | Rellenos o losas invisibles debajo | Probar con `probar.py … aguas`: dice a qué cota se frenó |
 | No puede salir del agua | Borde a más de 85 cm, o pared | Escalera, rampa o playa |
@@ -48,6 +56,7 @@ Buscá el síntoma. Lo que dice **[resuelto]** ya está dentro de los scripts: s
 | Cientos de errores al volver a una zona | Se guardaron actores de un nivel descargado | Validar antes de usar y volver a buscar **[resuelto]** |
 | Un `.py` dentro del texto enviado se ejecuta como archivo | Python de Unreal mira si el texto termina así | Mandarlo con `exec(compile(open(...)))` **[resuelto]** |
 | Material con error de sintaxis | Palabras reservadas de HLSL (`line`, `point`, `sample`), o `fract` | Otros nombres; `frac` |
+| «Unreal ya está abierto» justo después de otra prueba | El juego tarda unos segundos en cerrarse | Los scripts esperan 25 s **[resuelto]** |
 | Captura sin rebotes de luz | SceneCapture no usa Lumen | Juego real sin ventana, con `fotos.py` **[resuelto]** |
 
 ## Blender

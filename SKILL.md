@@ -21,7 +21,7 @@ Todo esto salió de hacer un juego entero: qué funcionó, qué hubo que rehacer
 |---|---|---|
 | 1 | Referencias, historia y plano con medidas | [metodo.md](references/metodo.md) |
 | 2 | Proyecto nuevo: `scripts/nuevo_proyecto.py`, `texturas_base.py`, `sonidos_base.py` | [unreal.md](references/unreal.md) |
-| 3 | La escena en Blender, copiando un ejemplo de `ejemplos/` | [unreal.md](references/unreal.md), sección 2 |
+| 3 | La escena en Blender, copiando un ejemplo de `ejemplos/`. Piezas sueltas en `blender/formas.py`; casas de adobe completas, tapias y carreta en `blender/pueblo.py` | [unreal.md](references/unreal.md), sección 2 |
 | 4 | Que no se vea acartonada | [realismo.md](references/realismo.md) |
 | 5 | Exportar, importar, caminar, fotografiar | abajo |
 | 6 | Comparar con la referencia, corregir lo que más se nota, repetir | [realismo.md](references/realismo.md) |
@@ -30,7 +30,8 @@ Todo esto salió de hacer un juego entero: qué funcionó, qué hubo que rehacer
 
 Según el pedido:
 - **Terror, casa abandonada, imagen oscura con grano**: [estetica_terror.md](references/estetica_terror.md) y `ejemplos/casona_terror.py`.
-- **Leyendas de Nicaragua**: [nicaragua.md](references/nicaragua.md), con fuentes, arquitectura, monte y sonidos.
+- **Leyendas de Nicaragua**: [nicaragua.md](references/nicaragua.md), con fuentes, arquitectura, monte y sonidos, y `ejemplos/calle_adobe.py`: una cuadra colonial de noche con la Carretanagua pasando.
+- **Que pase algo** (algo que se mueve, un sonido que se corta, un susto): eventos y caminos, sección 7 de [unreal.md](references/unreal.md).
 - **Algo falla o se ve raro**: [errores.md](references/errores.md), buscando por síntoma, antes de investigar de cero.
 - **Va lento o la PC se calienta**: [rendimiento_y_calor.md](references/rendimiento_y_calor.md).
 - **Texturas, modelos o plantas**: [recursos_y_licencias.md](references/recursos_y_licencias.md).
@@ -40,12 +41,12 @@ Según el pedido:
 Desde la carpeta que tiene `juego.json` (`SK` = la carpeta de esta skill; `PY` = el Python que trae Blender, que ya tiene numpy):
 
 ```bash
-blender -b --factory-startup -P mi_escena.py                         # genera y exporta (termina con exportar.exportar('Nombre'))
+blender -b --factory-startup -P mi_escena.py                         # genera, exporta (exportar.exportar('Nombre')) y guarda Nombre.blend
 blender -b Nombre.blend -P SK/blender/vistazo.py -- vistas           # segundos: ¿la forma y el encuadre están bien?
 PY -X utf8 SK/scripts/sesion.py importar:Nombre caminar:Nombre       # abre Unreal una vez, importa, camina y lo cierra
 PY -X utf8 SK/scripts/fotos.py Nombre capturas                       # el juego real, con su luz
 blender -b --factory-startup -P SK/scripts/comparar.py -- ref.jpg capturas/x.png par.png
-PY -X utf8 SK/scripts/probar.py Nombre aguas rutas linterna          # juega solo y dice qué falla
+PY -X utf8 SK/scripts/probar.py Nombre aguas rutas linterna eventos  # juega solo y dice qué falla
 ```
 
 El vistazo va siempre antes de Unreal: un error de encuadre o de escala se ve en 5 segundos en vez de 4 minutos.

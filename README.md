@@ -4,8 +4,8 @@ Skill para Claude Code: todo lo aprendido haciendo un juego explorable en primer
 
 - **Método y guías** en [`references/`](references): realismo, estética de terror, agua, personajes, sonido, licencias, rendimiento y una tabla de errores ya resueltos.
 - **Leyendas nicaragüenses** con fuentes, arquitectura y sonidos: [`references/nicaragua.md`](references/nicaragua.md).
-- **Scripts probados** para crear el proyecto, armar escenas, exportar, importar, fotografiar y jugar solo el mapa.
-- **Ejemplos**: un rancho con laguna para bucear y una casona colonial de terror.
+- **Scripts probados** para crear el proyecto, armar escenas (con casas de adobe, ranchos, monte y una carreta), exportar, importar, disparar eventos, fotografiar y jugar solo el mapa.
+- **Ejemplos**: un rancho con laguna para bucear, una casona colonial de terror y una cuadra de casas de adobe por donde pasa la Carretanagua.
 
 ## Instalar
 ```bash

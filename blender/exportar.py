@@ -14,7 +14,12 @@ Qué significa cada cosa en Blender (medidas en metros, z arriba):
   Vacío CUBO AGUA_x           agua para nadar: la tapa del cubo es la superficie. «agua»: clara, laguna, lago, mar, pozo. «tunel», «superficie», «aire».
   Vacío CUBO SONIDO_A_x       ambiente; «volumen», «caida».   NIEBLA_x: den, alt, color, desde, vol, albedo, cielo.   EXPOSICION_x: ev, sesgo.
   Vacío CUBO AVISO            dónde se recomienda la linterna; «buceando».
-  Propiedad «clima» de la escena: noche_luna, atardecer, dia, interior.
+  Vacío CUBO EVENTO_x         al entrar pasa algo: «apaga», «enciende», «suena», «muestra», «oculta», «espera», «tras», «al_salir» (juego_eventos.py).
+  Curva CAMINO_x              por dónde anda algo: «velocidad», «arranca», «espera», «aparece», «al_final». Lo que la recorre (piezas, luces y sonidos)
+                              lleva la propiedad «recorre»: x, y se modela parado en el primer punto. «rueda»: radio. «paso»: [grados, fase, zancada].
+  Propiedades «grupo» y «oculto»  para mostrar o esconder piezas desde un evento.
+  Propiedad «clima» de la escena: noche_luna, atardecer, dia, terror, interior.
+  Propiedad «clima_cambios»   JSON con lo que cambia de ese clima; un bloque (sol, niebla) se reemplaza entero. Ej.: {"cinta": {}} suma la cámara vieja.
 Las recetas de los materiales salen de materiales.json (junto a juego.json), de formas.receta() o del propio material de Blender.
 """
 import json
@@ -32,7 +37,7 @@ SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / 'scripts'))
 from comun import Juego
 
-MARCAS = ('INICIO', 'LUGAR_', 'AGUA_', 'SONIDO_', 'NIEBLA_', 'EXPOSICION_', 'AVISO')
+MARCAS = ('INICIO', 'LUGAR_', 'AGUA_', 'SONIDO_', 'NIEBLA_', 'EXPOSICION_', 'AVISO', 'EVENTO_', 'CAMINO_')
 VISIBLES = ('MESH', 'CURVE', 'SURFACE', 'FONT', 'META')
 RNG = np.random.default_rng(606)
 
@@ -58,6 +63,11 @@ def props(ob):
     q = {k: llano(ob[k]) for k in ob.keys() if not k.startswith(('_', 'cycles'))}
     if isinstance(q.get('etiquetas'), str):
         q['etiquetas'] = [t.strip() for t in q['etiquetas'].split(',') if t.strip()]
+    # Lo que se mueve o se esconde viaja como etiqueta del actor.
+    de = [k + ':' + (':'.join('%g' % v for v in q[k]) if isinstance(q[k], list) else str(q[k])) for k in ('recorre', 'rueda', 'paso', 'grupo') if k in q] + (['oculto'] if q.get('oculto') else [])
+    if de:
+        q['etiquetas'] = list(q.get('etiquetas', [])) + de
+        q['movil'] = q.get('movil') or 'recorre' in q
     return q
 
 
@@ -216,7 +226,7 @@ def exportar(nombre, juego=None):
     f = j.ruta.parent / 'materiales.json'
     propias.update(json.loads(f.read_text('utf-8')) if f.exists() else {})
     MAT, mats, grupos, piezas, modelos, hechas = {}, {}, {}, [], {}, []
-    D = dict(escena=nombre, clima=sc.get('clima', 'noche_luna'), luces=[], aguas=[], sonidos=[], nieblas=[], exposiciones=[], lugares={}, camaras={}, inicio=None, aviso=None)
+    D = dict(escena=nombre, clima=sc.get('clima', 'noche_luna'), luces=[], aguas=[], sonidos=[], nieblas=[], exposiciones=[], eventos={}, caminos={}, lugares={}, camaras={}, inicio=None, aviso=None)
     if sc.get('clima_cambios'):
         D['clima_cambios'] = json.loads(sc['clima_cambios'])
 
@@ -248,6 +258,8 @@ def exportar(nombre, juego=None):
                 D['nieblas'].append(dict(nombre=n[7:], cajas=[c], **q))
             elif k.startswith('EXPOSICION_'):
                 D['exposiciones'].append(dict(nombre=n[11:], caja=c, **q))
+            elif k.startswith('EVENTO_'):
+                D['eventos'][k[7:]] = dict(caja=c, **q)
             elif k == 'AVISO':
                 D['aviso'] = dict(caja=c, **q)
         elif ob.type == 'CAMERA':
@@ -269,6 +281,10 @@ def exportar(nombre, juego=None):
                 e['cono'] = [round(math.degrees(l.spot_size) / 2 * (1 - l.spot_blend), 1), round(math.degrees(l.spot_size) / 2, 1)]
             e.update({k: q[k] for k in ('ies', 'etiquetas', 'bulbo') if k in q})
             D['luces'].append(e)
+        elif ob.type == 'CURVE' and n.startswith('CAMINO_'):
+            me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), depsgraph=dg)
+            D['caminos'][n[7:]] = dict(puntos=[llano(ob.matrix_world @ v.co) for v in me.vertices], **q)
+            bpy.data.meshes.remove(me)
         elif ob.type in VISIBLES:
             suelta = any(k in q for k in ('modelo', 'puerta', 'movil', 'etiquetas'))
             if suelta:

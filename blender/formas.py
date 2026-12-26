@@ -309,6 +309,39 @@ def volumen(nombre, x0, x1, y0, y1, z0, z1, zona='Marcas', **props):
     return poner(o, zona, **props)
 
 
+def camino(nombre, puntos, zona='Marcas', **props):
+    """Por dónde anda algo: curva suave por los puntos. Ver CAMINO_ en exportar.py."""
+    c = bpy.data.curves.new('CAMINO_' + nombre, 'CURVE')
+    c.dimensions = '3D'
+    s = c.splines.new('BEZIER')
+    s.bezier_points.add(len(puntos) - 1)
+    for b, p in zip(s.bezier_points, puntos):
+        b.co, b.handle_left_type, b.handle_right_type = p, 'AUTO', 'AUTO'
+    s.resolution_u = 10
+    return poner(bpy.data.objects.new('CAMINO_' + nombre, c), zona, **props)
+
+
+def unir(nombre, obs, origen, **props):
+    """Varias piezas en una sola, con el origen donde se pida (el eje de una rueda, la cadera de una pata)."""
+    vl, n = bpy.context.view_layer, sum(len(o.data.polygons) for o in obs)
+    vl.update()                       # si no, lo recién creado en una colección nueva no se deja seleccionar y queda suelto
+    for o in vl.objects:
+        o.select_set(o in obs)
+    vl.objects.active = obs[0]
+    if len(obs) > 1:
+        bpy.ops.object.join()
+    o = obs[0]
+    if len(o.data.polygons) != n:
+        raise RuntimeError('unir %s: quedaron piezas sueltas' % nombre)
+    o.name = o.data.name = nombre
+    m = o.matrix_world.copy()
+    o.data.transform(Matrix.Translation(-Vector(origen)) @ m)
+    o.matrix_world = Matrix.Translation(Vector(origen))
+    for k, v in props.items():
+        o[k] = v
+    return o
+
+
 def luz(nombre, pos, lumenes, temperatura=2700., tipo='POINT', mira=None, zona='Luces', cono=70., tam=(1., 1.), **props):
     l = bpy.data.lights.new(nombre, tipo)
     if tipo == 'SPOT':

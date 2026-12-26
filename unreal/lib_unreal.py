@@ -141,10 +141,6 @@ def opciones_fbx():
 
 def malla_lista(a, nanite=True):
     """Deja una malla lista para jugar: choque contra los triángulos reales y por los dos lados, y luz indirecta de los dos lados."""
-    sm = U.get_editor_subsystem(U.StaticMeshEditorSubsystem)
-    b = sm.get_lod_build_settings(a, 0)
-    poner(b, generate_distance_field_as_if_two_sided=True)
-    sm.set_lod_build_settings(a, 0, b)
     q = a.get_editor_property('body_setup')
     if q:
         poner(q, collision_trace_flag=U.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE, double_sided_geometry=True)
@@ -153,7 +149,16 @@ def malla_lista(a, nanite=True):
     if nanite:
         # Con Nanite se choca contra una copia simplificada: tapa huecos y abre paredes finas. Se pide la copia completa.
         poner(s, fallback_target=U.NaniteFallbackTarget.PERCENT_TRIANGLES, fallback_percent_triangles=1., fallback_relative_error=0.)
-    a.set_editor_property('nanite_settings', s)
+    # Nanite se anota sin avisar y la malla se reconstruye una sola vez, con el ajuste de abajo: avisando cada cambio, cada malla se armaba tres veces.
+    a.set_editor_property('nanite_settings', s, U.PropertyAccessChangeNotifyMode.NEVER)
+    sm = U.get_editor_subsystem(U.StaticMeshEditorSubsystem)
+    b = sm.get_lod_build_settings(a, 0)
+    poner(b, generate_distance_field_as_if_two_sided=True)
+    sm.set_lod_build_settings(a, 0, b)
+
+
+# La versión se calcula al cargar el archivo, no al usarla: si alguien lo edita mientras Unreal importa, el material viejo quedaría anotado como nuevo.
+VERSION = hashlib.md5(open(__file__, encoding='utf-8').read().split('# ' + '-' * 64 + ' nodos de material')[1].split('def material(')[0].encode()).hexdigest()[:12]
 
 
 # ---------------------------------------------------------------- nodos de material
@@ -448,7 +453,7 @@ SIN_NANITE = ('M_Agua', 'M_Vidrio', 'M_Velo', 'M_Submarino', 'M_BajoLamina', 'M_
 
 def maestro(nombre):
     """El maestro, hecho o puesto al día. Se rehace en el lugar solo cuando cambia este archivo."""
-    ver, ruta = hashlib.md5(open(__file__, encoding='utf-8').read().split('# ---------------------------------------------------------------- nodos de material')[1].split('def material(')[0].encode()).hexdigest()[:12], 'Materiales/' + nombre
+    ver, ruta = VERSION, 'Materiales/' + nombre
     m = cargar(ruta)
     if m and EAL.get_metadata_tag(m, 'juego_version') == ver:
         return m
@@ -579,7 +584,7 @@ def luz(q):
 
 # Exposición (en EV100): casi fija. Con la automática abierta, lo oscuro se aclara solo y se pierde el clima. sesgo: + aclara, − oscurece.
 CLIMAS = dict(
-    noche_luna=dict(sol=dict(lux=.9, temp=6600., dir=(.42, .55, -.72), ancho=1.4), cielo=1.6, ev=(-3.2, -.8), sesgo=.3, blanco=5200., niebla=dict(den=.018, alt=.12, color=(.010, .016, .028), desde=0., vol=1., albedo=(.80, .88, 1.), ext=1., corte=0., cielo=1.)),
+    noche_luna=dict(sol=dict(lux=.65, temp=7200., dir=(.42, .55, -.72), ancho=1.4), cielo=1.1, ev=(-.7, .1), sesgo=0., blanco=5600., saturacion=.74, niebla=dict(den=.018, alt=.12, color=(.010, .016, .028), desde=0., vol=1., albedo=(.80, .88, 1.), ext=1., corte=0., cielo=1.)),
     atardecer=dict(sol=dict(lux=7., temp=4300., dir=(.90, .28, -.235), ancho=1.2), cielo=1., ev=(-1., 12.), sesgo=.7, blanco=5600., niebla=dict(den=.012, alt=.2, color=(.55, .40, .34), desde=800., vol=0., albedo=(1., .92, .85), ext=1., corte=0., cielo=1.)),
     dia=dict(sol=dict(lux=75000., temp=5600., dir=(.40, .35, -.85), ancho=.6), cielo=1., ev=(9., 14.), sesgo=0., blanco=6000., niebla=dict(den=.008, alt=.2, color=(0., 0., 0.), desde=1500., vol=0., albedo=(1., 1., 1.), ext=1., corte=0., cielo=1.)),
     # Casa en ruinas de noche: adentro apenas se ve; manda una sola luz fuerte puesta a contraluz, detrás de una puerta o ventana.
@@ -610,6 +615,8 @@ def clima(nombre, cambios={}):
         poner(w, weight=1., object=mi)
         W.set_editor_property('array', [w])
         extra = dict(weighted_blendables=W, film_grain_intensity=0., scene_fringe_intensity=0., vignette_intensity=.2, bloom_intensity=1.1)
+    if 'saturacion' in q:                    # de noche el ojo casi no ve colores: con el color entero parece un atardecer
+        extra['color_saturation'] = U.Vector4(q['saturacion'], q['saturacion'], q['saturacion'] * 1.08, 1.)
     posproceso(q['ev'], q['sesgo'], white_temp=q['blanco'], **extra)
     return n
 
@@ -683,7 +690,7 @@ def agua(q):
 
 
 # ---------------------------------------------------------------- sonido
-def sonido(nombre, b, volumen=1., caida=5., carpeta='Sonido', bucle=True):
+def sonido(nombre, b, volumen=1., caida=5., carpeta='Sonido', bucle=True, etiquetas=(), apagado=False):
     """Ambiente que suena parejo dentro de la caja y se apaga «caida» metros más allá."""
     r = os.path.join(G['SRC'], 'Sonidos', nombre + '.wav')
     if os.path.exists(r):
@@ -698,8 +705,8 @@ def sonido(nombre, b, volumen=1., caida=5., carpeta='Sonido', bucle=True):
     if b is None:
         return w
     x0, x1, y0, y1, z0, z1 = b
-    c = crear(U.AmbientSound, P((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), nombre=nombre[2:], carpeta=carpeta).get_component_by_class(U.AudioComponent)
-    poner(c, sound=w, volume_multiplier=volumen)
+    c = crear(U.AmbientSound, P((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), nombre=nombre[2:], carpeta=carpeta, etiquetas=['sonido:' + nombre, *etiquetas]).get_component_by_class(U.AudioComponent)
+    poner(c, sound=w, volume_multiplier=volumen, auto_activate=not apagado)
     s = c.get_editor_property('attenuation_overrides')
     poner(s, attenuation_shape=U.AttenuationShape.BOX, attenuation_shape_extents=U.Vector((x1 - x0) * 50, (y1 - y0) * 50, (z1 - z0) * 50), falloff_distance=caida * 100.)
     poner(c, attenuation_overrides=s, override_attenuation=True)

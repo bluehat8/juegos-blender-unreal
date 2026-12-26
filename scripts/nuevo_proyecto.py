@@ -106,4 +106,4 @@ fuentes.mkdir(parents=True, exist_ok=True)
 (fuentes / 'juego.json').write_text(json.dumps(dict(
     nombre=a.nombre, motor=motor.as_posix(), blender=blender.as_posix() if blender else '', proyecto=(P / (a.nombre + '.uproject')).as_posix(),
     importar=(carpeta / 'Importar').as_posix(), contenido='/Game/' + a.nombre, **DEFECTO), indent=1, ensure_ascii=False), 'utf-8')
-print('Proyecto  %s\nMotor     %s\nBlender   %s\nJuego     %s\nLa primera vez que se abra, Unreal compila sombreadores varios minutos: es normal.' % (P, motor, blender or 'NO ENCONTRADO: completalo en juego.json', fuentes / 'juego.json'))
+print('Proyecto  %s\nMotor     %s\nBlender   %s\nJuego     %s\nLa primera vez que se abra, Unreal compila sombreadores varios minutos: es normal.\nSigue, desde la carpeta de juego.json: texturas_base.py y sonidos_base.py (sin eso, los materiales y los ambientes avisan que faltan archivos). Los ejemplos usan los escaneos Yeso, Piedra y Madera: ver recursos_y_licencias.md; sin ellos sale color con manchas y grietas.' % (P, motor, blender or 'NO ENCONTRADO: completalo en juego.json', fuentes / 'juego.json'))

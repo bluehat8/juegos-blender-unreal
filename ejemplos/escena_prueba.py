@@ -6,7 +6,8 @@ texturas escaneadas (campo «escaneo» de las recetas) y modelos reales gana muc
 import math
 import sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'blender'))
+AQUI = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str((AQUI if (AQUI / 'blender/formas.py').exists() else Path.home() / '.claude/skills/juegos-blender-unreal') / 'blender'))      # anda en la skill y copiado al juego
 import bpy
 import formas as F
 import exportar
@@ -19,16 +20,16 @@ s['clima'] = 'noche_luna'
 AGUA = -.45
 
 # ---------------------------------------------------------------- materiales
-F.receta('Adobe', tipo='superficie', color=(.62, .47, .34), rugosidad=.95, variacion=.04, macro=.30, blando=[.012, 1.6], suave=60)
-F.receta('Piso de tierra', tipo='superficie', color=(.40, .30, .21), rugosidad=.97, macro=.3)
-F.receta('Barro', tipo='superficie', color=(.33, .25, .18), rugosidad=.93, macro=.4, suave=80)
+F.receta('Adobe', tipo='superficie', color=(.55, .44, .33), rugosidad=.95, variacion=.04, macro=.35, mugre=.55, grietas=1.3, descascarado=.20, debajo=(.36, .26, .18), blando=[.012, 1.6], suave=60)
+F.receta('Piso de tierra', tipo='superficie', color=(.36, .28, .20), rugosidad=.97, macro=.4, mugre=.45, grietas=1.)
+F.receta('Barro', tipo='superficie', color=(.29, .23, .17), rugosidad=.93, macro=.5, mugre=.5, grietas=1.4, suave=80)
 F.receta('Lodo del fondo', tipo='superficie', color=(.24, .23, .15), rugosidad=.9, macro=.4, suave=80)
 F.receta('Zacate', tipo='hoja', color=(.36, .42, .17), rugosidad=.8, variacion=.6, traslucidez=.5, suave=80)
-F.receta('Palma seca', tipo='superficie', color=(.50, .40, .26), rugosidad=.95, variacion=.7, suave=80)
-F.receta('Madera vieja', tipo='superficie', color=(.38, .29, .20), rugosidad=.85, variacion=.45, duro=.004)
-F.receta('Horcon', tipo='superficie', color=(.33, .25, .18), rugosidad=.9, variacion=.3, macro=.25, suave=60)
+F.receta('Palma seca', tipo='superficie', color=(.40, .33, .23), rugosidad=.95, variacion=.9, macro=.3, mugre=.4, suave=80)
+F.receta('Madera vieja', tipo='superficie', color=(.30, .24, .17), rugosidad=.9, especular=.2, variacion=.5, macro=.3, mugre=.6, grietas=1., duro=.004)
+F.receta('Horcon', tipo='superficie', color=(.27, .21, .16), rugosidad=.95, especular=.2, variacion=.3, macro=.3, mugre=.6, grietas=1.6, suave=60)
 F.receta('Hoja de monte', tipo='hoja', color=(.20, .30, .11), rugosidad=.6, variacion=.6, traslucidez=.6)
-F.receta('Piedra', tipo='superficie', color=(.38, .36, .33), rugosidad=.9, macro=.3, suave=50)
+F.receta('Piedra', tipo='superficie', color=(.32, .31, .29), rugosidad=.9, macro=.35, mugre=.6, grietas=1.8, suave=50)
 F.receta('Lata', tipo='superficie', color=(.42, .37, .33), rugosidad=.5, metalico=.9, macro=.3, duro=.002)
 F.receta('Llama', tipo='emisivo', color=(1., .72, .36), nits=2600.)
 F.receta('Manta', tipo='tela', color=(.70, .60, .46), rugosidad=.9, suave=80)

@@ -16,6 +16,17 @@ Reunido el 25-12-2026. Las leyendas tienen versiones distintas según el lugar y
 | **La Cegua** | Montes y caminos | Mujer que se aparece a los hombres que andan de noche. Va mejor como presencia dentro de otra historia | [nicaragua.com](https://www.nicaragua.com/culture/folklore), [CIALC-UNAM](https://rilzea.cialc.unam.mx/jspui/bitstream/CIALC-UNAM/A_CA922/1136/CA81_129.pdf) |
 | **El Cadejo** | Caminos | Perro espiritual, uno blanco que protege y uno negro que persigue. Sirve de **guía sin texto en pantalla** | [Wikipedia](https://en.wikipedia.org/wiki/Cadejo) |
 
+### La Carretanagua, para jugar
+Detalles que cambian según quién la cuenta, sacados de búsquedas y no de leer cada fuente entera: elegir una versión con la persona y contrastarla con el libro o con gente del lugar.
+- **Bueyes en los huesos**, con las costillas a la vista. Uno negro y el otro overo (se le atribuye a Eduardo Zepeda Henríquez, *Mitología nicaragüense*); en [otra versión](https://www.meer.com/es/63372-cuentos-tradicionales-nicaraguenses), uno negro y el otro blanco.
+- **No pasa las esquinas**: no puede cruzar las cruces de las calles; se calla al llegar y se la oye en la calle de al lado. Es la mejor regla de juego de todas: la persona aprende que las esquinas la salvan, y que el silencio es lo peligroso.
+- **Quién la guía**: un esqueleto en [un relato recogido por USC](https://folklore.usc.edu/la-carreta-nagua-the-witch-wagon/); en otras, no se dice. En el ejemplo es una figura con manto, a contraluz.
+- **Qué anuncia**: que alguien del barrio va a morir. Por eso las puertas trancadas y nadie en la calle.
+- **De dónde viene**: se la suele vincular con las carretas de la Conquista que se llevaban indígenas presos. Es dolor real: contarlo con respeto, no como adorno. ([Univ. de Arizona](https://clas.arizona.edu/sites/default/files/Nicaragua_Language%20Arts_La%20Carretanagua%20%28in%20spanish%29.docx))
+- **Dónde**: León (barrio Sutiaba), Granada, Masaya.
+
+`ejemplos/calle_adobe.py` ya la tiene andando: los grillos se callan, pasa por la calle que cruza, se apaga en la esquina y vuelve a oírse, sola, por la calle donde está el jugador.
+
 Se pueden cruzar: el cadejo blanco que guía, la carreta que obliga a esconderse y la laguna como destino.
 
 ## El lugar
@@ -31,7 +42,7 @@ Se pueden cruzar: el cadejo blanco que guía, la carreta que obliga a esconderse
 - Grillos, ranas en época de lluvia, perros lejos, viento en la palma seca, radio AM mal sintonizada, eje de carreta sin engrasar.
 
 ## Cómo se ve la noche
-Luna o candil, nada más. Candil de kerosén (12 lm, 1900 K), fogón, ocote, y adentro de la casa el rayo de luna por la teja rota. Un foco pelado de 40 W si hay luz eléctrica.
+Luna o candil, nada más. Candil de kerosén (12 lm, 1900 K; hasta 45 si es la única luz del cuarto y no alcanza), fogón, ocote, y adentro de la casa el rayo de luna por la teja rota. Un foco pelado de 40 W si hay luz eléctrica.
 
 ## Con respeto
 - Contar la leyenda desde adentro, con el habla nicaragüense (voseo; que la persona revise cada diálogo), no como postal.

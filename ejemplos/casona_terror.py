@@ -6,7 +6,8 @@ Con escaneos (Yeso, Piedra, Madera en Importar/Texturas) gana mucho; sin ellos f
 import math
 import sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'blender'))
+AQUI = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str((AQUI if (AQUI / 'blender/formas.py').exists() else Path.home() / '.claude/skills/juegos-blender-unreal') / 'blender'))      # anda en la skill y copiado al juego
 import bpy
 import formas as F
 import exportar

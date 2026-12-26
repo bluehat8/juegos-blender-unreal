@@ -27,12 +27,16 @@ Casi sin color (saturación 0,03) y apenas verdoso: rojo 0,92 y azul 0,94 por ca
   - *relleno del cuarto*: suave, con `niebla` muy alta. Es lo que vuelve luminoso al aire de la puerta y recorta la figura.
   - *cámara*: débil y ancha detrás del jugador, sin niebla. Apenas dibuja las columnas de adelante, como el foquito de una filmadora.
   - *noche*: un toque azul por el techo roto.
-- **Paredes**: `descascarado` 0,35, `mugre` 1, `macro` 0,45, contraste del escaneo 1,5. El color de base, oscuro: 0,40.
-- **Piso**: montículos en varias escalas, cientos de cascotes chicos y unos pocos grandes, tablones a lo largo del camino y un plano de agua quieta apenas por encima de lo más bajo: la orilla la dibuja el propio suelo.
+- **Paredes**: `descascarado` 0,35, `mugre` 1, `grietas` 1,2, `macro` 0,45, contraste del escaneo 1,5. El color de base, oscuro: 0,40. Las columnas, algo más claras y con más `grietas`: son lo que el ojo usa para medir la profundidad.
+- **El contraluz afuera** va lejos (7 m o más), alto y con el cono muy abierto (150°): con 70° se ve el borde de la luz en la neblina y parece un faro.
+- **Maderas** sin brillo (`rugosidad` +0,4, `especular` 0,15): si no, la viga parece un caño.
+- **Piso**: montículos en varias escalas, miles de cascotes chicos, oscuros y unos pocos grandes (los claros y del mismo tamaño parecen papelitos), tablones a lo largo del camino y un plano de agua quieta apenas por encima de lo más bajo: la orilla la dibuja el propio suelo.
 - **Figura**: `formas.figura`, más alta que una persona (2,1–2,2 m), sin rasgos, con la etiqueta `silueta` y `cerca:4.5`: al acercarse, ya no está.
 
 ## La cámara vieja (`M_Cinta`)
-`clima terror` la pone sola; en otro clima, `cinta={}`. Se regula en `CLIMAS` o en `MI_Cinta`:
+El clima `terror` la pone sola. En otro clima se suma desde la escena: `s['clima_cambios'] = json.dumps({'cinta': {}})`, y ahí mismo se le cambian valores: `{'cinta': {'Grano': .06}}`.
+
+`terror` está medido para interiores. **Afuera** hace falta más luna: `{'sol': dict(lux=.50, temp=7200., dir=(-.55, -.5, -.67), ancho=2.)}` (el bloque `sol` se reemplaza entero, así que van los cuatro valores). Ejemplo: `ejemplos/calle_adobe.py`.
 
 | | |
 |---|---|

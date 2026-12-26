@@ -115,7 +115,7 @@ def datos():
     f = os.path.join(os.path.dirname(L.J['proyecto']), 'Content', 'Python', 'juego_datos.json')
     q = json.load(open(f, encoding='utf-8'))
     q.update(contenido=L.G['C'], paso=L.J['paso'], apuro=L.J['apuro'])
-    q.setdefault('mapas', {})[ESCENA] = dict(niebla=NIEBLA, zonas=D.get('nieblas', []), aviso=D.get('aviso'))
+    q.setdefault('mapas', {})[ESCENA] = dict(niebla=NIEBLA, zonas=D.get('nieblas', []), aviso=D.get('aviso'), eventos=D.get('eventos', {}), caminos=D.get('caminos', {}))
     json.dump(q, open(f, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
 
 
@@ -146,8 +146,11 @@ def mapa():
     for q in D['aguas']:
         L.agua(q)
     for q in D['sonidos']:
-        L.sonido(q['nombre'], q['caja'], q.get('volumen', 1.), q.get('caida', 6.))
-    L.sonido('A_Chapuzon', None, bucle=False)
+        L.sonido(q['nombre'], q['caja'], q.get('volumen', 1.), q.get('caida', 6.), etiquetas=q.get('etiquetas', ()), apagado=bool(q.get('apagado')))
+    if D['aguas']:
+        L.sonido('A_Chapuzon', None, bucle=False)
+    for n in sorted({s.strip() for e in D.get('eventos', {}).values() for s in str(e.get('suena', '')).split(',') if s.strip()}):
+        L.sonido(n, None, bucle=False)
     L.linterna()
     i = D['inicio']
     s = L.crear(U.PlayerStart, L.P(i['pos'][0], i['pos'][1], i['pos'][2] + 1.), U.Rotator(0, 0, -i.get('rumbo', 0.)), 'Inicio', 'Jugador')
