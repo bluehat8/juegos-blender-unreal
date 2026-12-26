@@ -6,10 +6,13 @@ Todo sale con irregularidades: muros que ondulan, techos vencidos, tablas dispar
 """
 import math
 import bpy
+import numpy as np
+import exportar
 import formas as F
 from mathutils import Matrix, Vector, noise
 
 U, R = F.U, F.R
+CRANEO = None                         # ruta de un cráneo de vaca .glb (con la escena se prepara como «Craneo»); sin él, la cabeza se modela con piel
 Z0, G, VEREDA = -.10, .55, .17        # arranque de los muros, grueso, alto de la vereda (17 cm: se sube caminando)
 
 
@@ -20,6 +23,14 @@ def suave(a, b, x):
 
 def ruido(x, y, k, z=0.):
     return noise.noise(Vector((x * k, y * k, z)))
+
+
+def hay(nombre):
+    """¿Está preparado ese escaneo en Importar/Texturas?"""
+    try:
+        return any((exportar.Juego().dir_importar / 'Texturas').glob('T_%s_Color.*' % nombre))
+    except (SystemExit, OSError):
+        return False
 
 
 def recetas():
@@ -42,8 +53,23 @@ def recetas():
     F.receta('Palma bendita', tipo='superficie', color=(.50, .42, .25), rugosidad=.9, variacion=.4)
     F.receta('Cera', tipo='superficie', color=(.72, .66, .52), rugosidad=.5, suave=60)
     F.receta('Llama', tipo='emisivo', color=(1., .72, .36), nits=2600.)
-    F.receta('Hueso', tipo='superficie', color=(.40, .37, .30), rugosidad=.7, macro=.4, mugre=.8, grietas=1., suave=70)
-    F.receta('Cuero seco', tipo='superficie', color=(.13, .11, .09), rugosidad=.75, macro=.5, mugre=.7, grietas=1.4, suave=70)
+    # Lo que viaja por un CAMINO_ lleva macro=0: esas manchas se calculan en el mundo y la pieza pasaría por debajo de ellas.
+    cuero = dict(tipo='superficie', escaneo='Piel', metros=.42, contraste=1.6, relieve=2.8, rugosidad=-.05, variacion=.05, macro=0., mugre=.55, grietas=.5, suave=180)
+    if hay('PelajeVaca'):                                               # Megascans «Cow Fur Tileable»: pelaje negro
+        F.receta('Cuero negro', tipo='superficie', escaneo='PelajeVaca', metros=1., color=(.40, .36, .33), relieve=1.6, macro=0., mugre=.35, suave=180)
+    else:
+        F.receta('Cuero negro', **{**cuero, 'color': (.15, .13, .115), 'descascarado': .26, 'debajo': (.36, .26, .21)})      # donde perdió el pelo se ve la piel
+    if hay('CueroOvero'):                                               # Megascans «Cow Skin Outside»: un cuero entero de 2 × 2 m, con su lomo y sus patas
+        F.receta('Cuero overo', tipo='superficie', escaneo='CueroOvero', metros=1., relieve=1.5, macro=0., mugre=.35, suave=180)
+    else:
+        F.receta('Cuero overo', **{**cuero, 'color': (.60, .54, .44), 'descascarado': .42, 'debajo': (.12, .095, .08)})      # las manchas del overo
+    F.receta('Craneo', tipo='superficie', escaneo='Craneo', metros=1., relieve=1.3, macro=0., mugre=.25, suave=180)
+    F.receta('Hueso', tipo='superficie', escaneo='Marfil', metros=.30, color=(.52, .47, .38), contraste=1.5, relieve=1.6, rugosidad=.15, macro=0., mugre=.6, grietas=.8, suave=180)
+    F.receta('Cuerno', tipo='superficie', escaneo='Marfil', metros=.30, color=(.40, .35, .26), contraste=1.5, relieve=1.6, rugosidad=.1, macro=0., mugre=.8, grietas=.8, suave=80)
+    F.receta('Casco', tipo='superficie', escaneo='Marfil', metros=.20, color=(.10, .085, .07), contraste=1.4, relieve=1.6, rugosidad=.15, macro=0., mugre=.6, grietas=.8, suave=60)
+    F.receta('Ojo', tipo='superficie', color=(.03, .02, .016), rugosidad=.06, macro=0., macro_rugosidad=0., suave=180)
+    F.receta('Tabla de carreta', tipo='superficie', escaneo='Madera', metros=1.4, color=(.15, .12, .09), variacion=.3, macro=0., mugre=.6, grietas=.5)
+    F.receta('Palo de carreta', tipo='superficie', escaneo='Madera', metros=1.6, color=(.18, .15, .12), variacion=.3, macro=0., mugre=.6, grietas=.5)
     F.receta('Manto', tipo='tela', color=(.05, .05, .05), rugosidad=.95, suave=80)
     F.receta('Llanta', tipo='superficie', color=(.12, .09, .07), rugosidad=.7, metalico=.6, macro=.4, mugre=.6, duro=.003)
 
@@ -189,45 +215,228 @@ def vela(q, lumenes=12):
 
 
 # ---------------------------------------------------------------- la carreta
+def _anillos(nombre, A, mat, z, y=0., lados=22):
+    """Cuerpo hecho de óvalos: A = [(x, z, medio ancho, medio alto), ...]. Los óvalos se inclinan siguiendo la línea."""
+    n, V, C = len(A), [], []
+    for i, (x, h, ry, rz) in enumerate(A):
+        a, b = A[max(i - 1, 0)], A[min(i + 1, n - 1)]
+        d = Vector((b[0] - a[0], 0, b[1] - a[1])).normalized()
+        V += [(x - d.z * rz * math.sin(g), y + ry * math.cos(g), h + d.x * rz * math.sin(g)) for g in (2 * math.pi * k / lados for k in range(lados))]
+    C = [(i * lados + k, i * lados + (k + 1) % lados, (i + 1) * lados + (k + 1) % lados, (i + 1) * lados + k) for i in range(n - 1) for k in range(lados)]
+    return F.malla(nombre, V, C + [tuple(range(lados))[::-1], tuple(range((n - 1) * lados, n * lados))], mat, z)
+
+
+def _piel(nombre, partes, mat, voxel=.009, alisa=5, hoyos=(), arruga=.0045):
+    """Una sola piel tensa sobre los huesos: funde las partes, alisa las uniones, hunde los hoyos (centro, radio, hondo) y arruga."""
+    o = F.unir(nombre, partes, (0, 0, 0))
+    m = o.modifiers.new('Fundir', 'REMESH')
+    m.mode, m.voxel_size = 'VOXEL', voxel
+    m = o.modifiers.new('Alisar', 'SMOOTH')
+    m.factor, m.iterations = .5, alisa
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    o.modifiers.clear()
+    o.data = me
+    me.materials.clear()
+    me.materials.append(bpy.data.materials.get(mat) or bpy.data.materials.new(mat))
+    N = [v.normal.copy() for v in me.vertices]
+    f = U(0, 90)
+    for v, n in zip(me.vertices, N):
+        p = v.co.copy()
+        v.co += n * arruga * (noise.noise(p * 6 + Vector((f, 0, 0))) + .7 * noise.noise(Vector((p.x * 26, p.y * 14, p.z * 9 + f))))
+        for c, r, h in hoyos:
+            k = (p - Vector(c)).length / r
+            if k < 2.2:                                                 # el borde sube apenas: así se lee la cuenca
+                v.co += n * h * (.12 * math.exp(-((k - 1.4) / .4) ** 2) - math.exp(-k ** 4))
+    me.update()
+    return o
+
+
+def _uv(o, f):
+    """UV propia de una pieza: f(punto, lado) → (u, v). «lado» es el signo de Y de la cara entera, para que la costura quede en la panza y no estire nada."""
+    me = o.data
+    while me.uv_layers:
+        me.uv_layers.remove(me.uv_layers[0])
+    d = me.uv_layers.new(name='UVMetros').data
+    for p in me.polygons:
+        p.use_smooth = True
+        s = 1 if p.center.y >= 0 else -1
+        for l in p.loop_indices:
+            d[l].uv = f(me.vertices[me.loops[l].vertex_index].co, s)
+    return o
+
+
+def _bordes(nombre, centro=.485, margen=.035):
+    """De un escaneo recortado (con Alfa): en cada fila, desde y hasta qué U hay material alrededor del centro."""
+    f = next((exportar.Juego().dir_importar / 'Texturas').glob('T_%s_Alfa.*' % nombre), None)
+    if not f:
+        return [(.06, .94)] * 64
+    im = bpy.data.images.load(str(f), check_existing=True)
+    w, h = im.size
+    x = np.empty(w * h * 4, 'f')
+    im.pixels.foreach_get(x)
+    x = x.reshape(h, w, 4)[:, :, 0] > .5
+    m, B = int(centro * w), []
+    for y in range(0, h, 8):
+        i, d = np.flatnonzero(~x[y, :m]), np.flatnonzero(~x[y, m:])
+        B.append(((i[-1] if len(i) else 0) / w + margen, (m + (d[0] if len(d) else w - m)) / w - margen))
+    B = np.array(B)
+    B = np.array([(B[max(0, i - 6):i + 7, 0].max(), B[max(0, i - 6):i + 7, 1].min()) for i in range(len(B))])      # el peor caso cerca: sin saltos entre filas
+    return [(min(a, centro - .06), max(b, centro + .06)) for a, b in B]
+
+
+def _metros(o):
+    for p in o.data.polygons:
+        p.use_smooth = True
+    exportar.uv_en_metros(o.data)
+    return o
+
+
+def _calavera(nombre, m, z, L, q):
+    """Cráneo escaneado con quijada. Devuelve cómo pasar de sus medidas a las del buey: X hacia el hocico, los dientes en z = 0."""
+    T = Matrix.Rotation(math.radians(43), 4, 'Y')
+    T = Matrix.Translation(Vector((1.045, 0, 1.345)) - T @ Vector((-.25, 0, .16))) @ T
+    if 'CraneoVaca' not in bpy.data.meshes:
+        antes = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=str(CRANEO))
+        N = [o for o in bpy.data.objects if o not in antes]
+        o = next(o for o in N if o.type == 'MESH')
+        me = o.data.copy()
+        me.name = 'CraneoVaca'
+        me.transform(Matrix.Rotation(math.radians(90), 4, 'Z') @ o.matrix_world)       # el escaneo mira a -Y
+        me.uv_layers[0].name = 'UVMetros'
+        me.materials.clear()
+        me.materials.append(bpy.data.materials.get('Craneo') or bpy.data.materials.new('Craneo'))
+        for x in N:
+            bpy.data.objects.remove(x)
+    o = bpy.data.objects.new(nombre + ' craneo', bpy.data.meshes['CraneoVaca'])
+    F.poner(o, z, **dict(q, modelo='CraneoVaca'))
+    o.matrix_world = T
+    L.append(o)
+    J = [F.tubo('j', [T @ Vector(v) for v in ((-.165, k * .070, .075), (-.150, k * .072, .01), (-.115, k * .068, -.055), (-.04, k * .058, -.062), (.06, k * .042, -.050), (.15, k * .024, -.034), (.215, k * .016, -.018), (.245, k * .012, .002))],
+                [.013, .036, .044, .036, .027, .019, .016, .008], 'Hueso', z, 16) for k in (-1, 1)]
+    o, I = _piel('j', J, 'Hueso', .005, 2, arruga=.002), T.inverted()
+    for v in o.data.vertices:                                           # la quijada es una placa: alta y delgada
+        p = I @ v.co
+        c = math.copysign(np.interp(p.x, (-.165, -.115, -.04, .06, .15, .215, .245), (.070, .068, .058, .042, .024, .016, .012)), p.y)
+        p.y = c + (p.y - c) * .42
+        v.co = T @ p
+    return T, _metros(o)
+
+
+def _oreja(k, mat, z):
+    V = []
+    for i in range(7):
+        t = i / 6
+        for j in range(5):
+            s, a = (j - 2) / 2, .055 * math.sin(math.pi * min(1, t * .93 + .10)) ** .7
+            V.append((1.06 - .05 * t + s * a, k * (.095 + .15 * t), 1.285 - .115 * t ** 1.5 - .022 * (1 - s * s) * math.sin(math.pi * t) + .006 * noise.noise(Vector((t * 5, s * 3, k)))))
+    return F.malla('oreja', V, [(i * 5 + j, i * 5 + j + 1, i * 5 + j + 6, i * 5 + j + 5) for i in range(6) for j in range(4)], mat, z)
+
+
 def buey(nombre, fase, claro=False, **q):
-    """Buey en los huesos, parado en (0, 0) mirando a +X. Las patas van sueltas, con el origen en la articulación: se balancean al andar."""
-    m, z = 'Hueso' if claro else 'Cuero seco', 'Carreta'
-    P = [F.tubo('b', [(-1.02, 0, 1.16), (-.86, 0, 1.24), (-.55, 0, 1.17), (-.10, 0, 1.12), (.28, 0, 1.20), (.52, 0, 1.24), (.74, 0, 1.14)], [.09, .19, .15, .17, .23, .20, .13], m, z, 18, .10),
-         F.tubo('b', [(-1.0, 0, 1.36), (-.55, 0, 1.33), (0, 0, 1.31), (.36, 0, 1.45), (.60, 0, 1.38)], [.035, .032, .03, .055, .04], m, z, 10, .25),
-         F.tubo('b', [(.62, 0, 1.22), (.92, 0, 1.20), (1.12, 0, 1.13)], [.15, .11, .09], m, z, 14, .10),
-         F.tubo('b', [(1.06, 0, 1.24), (1.20, 0, 1.17), (1.42, 0, .98), (1.52, 0, .90)], [.10, .115, .075, .06], m, z, 14, .08),
-         F.tubo('b', [(-1.06, 0, 1.24), (-1.16, .02, 1.0), (-1.15, -.02, .66), (-1.17, .01, .50)], [.028, .02, .017, .03], m, z, 8, .1)]
-    for i in range(8):                                                  # costillas: lo que se ve cuando la luz viene de atrás
-        x, h = -.36 + i * .115, .20 + .045 * math.sin(math.pi * i / 7)
+    """Buey en los huesos, parado en (0, 0) mirando a +X. Las patas van sueltas, con el origen en la articulación: se balancean al andar.
+    Es una sola piel sobre los huesos; pegar tubos sin fundirlos se ve de cartón apenas le da la luz."""
+    m, z, L0 = 'Cuero overo' if claro else 'Cuero negro', 'Carreta', []
+    entero, u0 = claro and hay('CueroOvero'), U(0, 1)
+    manto = _bordes('CueroOvero') if entero else None
+    q = dict(q, modelo=True)
+    T = [(-1.07, 1.19, .06, .09), (-.96, 1.20, .14, .14), (-.80, 1.19, .17, .16), (-.60, 1.17, .125, .155), (-.42, 1.13, .135, .175), (-.20, 1.12, .185, .215), (.05, 1.10, .205, .24),
+         (.30, 1.11, .19, .245), (.50, 1.14, .145, .225), (.66, 1.17, .105, .185), (.80, 1.19, .082, .16), (.95, 1.21, .07, .13), (1.08, 1.24, .068, .10)]
+
+    def corte(x):                                                       # centro, medio ancho y medio alto del tronco en x
+        i = max(1, next((n for n, a in enumerate(T) if a[0] >= x), len(T) - 1))
+        a, b = T[i - 1], T[i]
+        k = (x - a[0]) / (b[0] - a[0])
+        return [a[c] + (b[c] - a[c]) * k for c in (1, 2, 3)]
+    P = [_anillos('b', T, m, z),
+         *([_anillos('b', [(1.00, 1.25, .070, .105), (1.07, 1.275, .090, .110), (1.125, 1.27, .096, .100), (1.16, 1.25, .088, .085)], m, z)] if CRANEO else [_anillos('b', [(1.02, 1.315, .040, .050), (1.06, 1.30, .080, .088), (1.13, 1.245, .104, .098), (1.20, 1.17, .100, .088), (1.265, 1.085, .080, .070), (1.33, 1.00, .070, .060), (1.39, .925, .080, .062), (1.425, .88, .074, .052), (1.445, .855, .045, .030)], m, z),
+         _anillos('b', [(1.10, 1.21, .080, .060), (1.13, 1.125, .080, .062), (1.17, 1.05, .062, .046), (1.235, .965, .044, .030), (1.30, .885, .042, .025), (1.345, .832, .044, .021), (1.365, .808, .028, .012)], m, z)]),
+         _anillos('b', [(.42, .885, .018, .05), (.60, .905, .015, .095), (.78, .955, .013, .10), (.94, 1.025, .013, .08), (1.06, 1.11, .013, .05)], m, z)]      # la papada
+    x = -.98
+    while x < .92:                                                      # vértebras, más altas en la cruz
+        c, ry, rz = corte(x)
+        a = c + rz + .045 * math.exp(-((x - .42) / .17) ** 2)
+        P.append(F.tubo('b', [(x + .012, 0, c + rz - .05), (x, 0, a), (x - .008, 0, a + .016 + U(-.003, .004))], [.020, .017, .010], m, z, 8))
+        x += .072
+    P.append(F.tubo('b', [(x, 0, corte(x)[0] + corte(x)[2] - .012 + .035 * math.exp(-((x - .42) / .17) ** 2)) for x in (-.95, -.7, -.45, -.2, .05, .3, .42, .55, .75, .95)], [.020] * 10, m, z, 10))
+    for i in range(10):
+        x0 = -.40 + i * .087
         for k in (-1, 1):
-            P.append(F.tubo('b', [(x, k * h * math.sin(a), 1.13 + h * 1.12 * math.cos(a)) for a in (.35, .8, 1.3, 1.8, 2.3, 2.7)], [.013, .017, .018, .017, .014, .009], m, z, 6))
+            L = []
+            for a in (.25, .6, 1., 1.4, 1.8, 2.2, 2.55):                # bajan hacia atrás, pegadas a la piel
+                x = x0 - .10 * (a - .25) / 2.3
+                c, ry, rz = corte(x)
+                L.append((x, k * (ry + .003) * math.sin(a), c + (rz + .003) * math.cos(a)))
+            P.append(F.tubo('b', L, [.010, .013, .014, .014, .013, .011, .008], m, z, 8))
     for k in (-1, 1):
-        P.append(F.tubo('b', [(1.10, k * .07, 1.33), (1.10, k * .22, 1.40), (1.14, k * .33, 1.54), (1.19, k * .34, 1.70)], [.034, .029, .02, .005], 'Hueso', z, 10, .06))
-        P.append(F.tubo('b', [(1.07, k * .09, 1.26), (1.02, k * .20, 1.23), (1.0, k * .27, 1.17)], [.02, .04, .008], m, z, 8, .1))
-        P.append(F.tubo('b', [(-.86, k * .02, 1.34), (-.84, k * .17, 1.31), (-.82, k * .22, 1.22)], [.05, .06, .05], m, z, 8, .15))
-    L = [F.unir(nombre, P, (0, 0, 1.1), **q)]
-    for i, (x, k, d) in enumerate(((.44, 1, 0.), (.44, -1, .5), (-.80, 1, .5), (-.80, -1, 0.))):
-        y, atras = k * .15, x < 0
-        a = [F.tubo('p', [(x, y, 1.08), (x + (-.02 if atras else .02), y * 1.05, .80), (x + (.05 if atras else -.01), y, .56), (x + (-.07 if atras else .0), y, .50), (x + (-.02 if atras else .01), y, .10), (x + .03, y, .0)],
-                    [.10, .075, .045, .048, .028, .052], m, z, 10, .12)]
-        L.append(F.unir('%s pata %d' % (nombre, i), a, (x, y, 1.02), paso=[15., (d + fase) % 1., 1.25], **q))
+        P += [F.tubo('b', [(-.84, k * .03, 1.33), (-.70, k * .15, 1.325), (-.60, k * .185, 1.285), (-.575, k * .165, 1.245)], [.030, .032, .034, .012], m, z, 12),      # la punta del anca
+              F.tubo('b', [(-.92, k * .08, 1.27), (-1.03, k * .092, 1.235), (-1.06, k * .09, 1.21)], [.03, .028, .012], m, z, 10),
+              F.tubo('b', [(.36, k * .050, 1.40), (.43, k * .105, 1.27), (.50, k * .128, 1.14), (.55, k * .125, 1.03), (.53, k * .10, .95)], [.016, .026, .034, .050, .030], m, z, 12)]             # la paleta
+    H = [((1.195, k * .106, 1.205), .034, .038) for k in (-1, 1)] + [((1.12, k * .112, 1.27), .038, .012) for k in (-1, 1)] + [((1.415, k * .056, .915), .015, .018) for k in (-1, 1)] + [((-.56, k * .15, 1.18), .11, .022) for k in (-1, 1)]
+    P = [_piel('b', P, m, hoyos=H[-2:] if CRANEO else H)]
+
+    def tronco(p, s):                                                   # distancia al espinazo por la piel, y largo del cuerpo
+        c, ry, rz = corte(min(max(p.x, T[0][0]), T[-1][0]))
+        g, r = abs(math.atan2(p.y, p.z - c)), math.hypot(p.y, p.z - c)
+        a = g * (ry + rz) / 2 + max(0., r - ry * rz / max(1e-4, math.hypot(rz * math.sin(g), ry * math.cos(g))))       # lo que cuelga (la papada) también gasta cuero
+        if not entero:
+            return (u0 + s * a, p.x)
+        v = min(.93, max(.20, .20 + (p.x + 1.12) * .32))
+        lados = manto[int(v * (len(manto) - 1))]                        # hasta dónde hay cuero en esa fila
+        L = abs((lados[0] if s > 0 else lados[1]) - .485)
+        d = (a * .62) % (2 * L)
+        return (.485 - s * (d if d < L else 2 * L - d), v)              # donde se acaba, vuelve sobre sí mismo: ni se estira ni se cuela el fondo de la foto
+
+    def pata(p, s, x=0., y=0.):
+        g = math.atan2(p.y - y, p.x - x)
+        return (.175 + .035 * math.sin(g), .17 + .26 * p.z) if entero else (u0 + .05 * abs(g), p.z)
+    _uv(P[0], tronco)
+    TC = None
+    if CRANEO:
+        TC, j = _calavera(nombre, m, z, L0, q)
+        P.append(j)
+    for k in (-1, 1):
+        b = TC @ Vector((-.195, k * .045, .165)) if TC else Vector((1.08, k * .055, 1.335))
+        P.append(_metros(F.tubo('b', [b + Vector((x, k * y, h)) for x, y, h in ((0, 0, 0), (-.005, .05, .025), (0, .10, .045), (.012, .155, .065), (.03, .205, .10), (.06, .24, .16), (.09, .255, .235), (.12, .262, .315), (.145, .255, .375), (.16, .243, .415))],
+                                [.034, .036, .034, .032, .028, .024, .019, .013, .008, .003], 'Cuerno', z, 16, .10)))
+        if not TC:
+            P.append(_metros(_anillos('b', [(1.195 - .017 * c, 1.202, .017 * s, .017 * s) for c, s in ((1, .1), (.8, .6), (.3, .95), (-.3, .95), (-.8, .6), (-1, .1))], 'Ojo', z, k * .072, 12)))
+        P.append(_uv(_oreja(k, m, z), (lambda p, s: (.17 + .1 * abs(p.y), .25 + .3 * (p.x - 1.))) if entero else (lambda p, s: (abs(p.y), p.x))))
+    P += [_uv(F.tubo('b', [(-1.06, 0, 1.25), (-1.13, .01, 1.10), (-1.135, -.015, .80), (-1.15, .01, .58)], [.026, .018, .013, .011], m, z, 10, .1), lambda p, s: pata(p, s, -1.13)),
+          _uv(F.tubo('b', [(-1.15, .01, .60), (-1.155, .015, .52), (-1.15, 0, .43), (-1.155, .005, .35)], [.012, .026, .020, .003], 'Cuero negro', z, 10, .5), lambda p, s: (abs(p.y), p.z))]
+    L = L0 + [F.unir(nombre, P, (0, 0, 1.1), **q)]
+    ade = [(.52, 1.13, .02), (.53, 1.08, .055), (.50, .94, .066), (.455, .79, .050), (.49, .63, .037), (.50, .49, .043), (.498, .40, .026), (.50, .22, .024), (.505, .145, .033), (.535, .075, .029)]
+    atr = [(-.84, 1.23, .03), (-.82, 1.15, .085), (-.77, .99, .090), (-.72, .85, .062), (-.79, .69, .041), (-.885, .555, .037), (-.875, .46, .027), (-.86, .24, .024), (-.855, .145, .033), (-.825, .075, .029)]
+    for i, (S, x, k, d) in enumerate(((ade, .44, 1, 0.), (ade, .44, -1, .5), (atr, -.80, 1, .5), (atr, -.80, -1, 0.))):
+        y = k * .135
+        a = [F.tubo('p', [(u, y * (1. - .45 * max(0., w - .86) / .3), w) for u, w, r in S], [r for u, w, r in S], m, z, 14, .10)]
+        if S is atr:                                                    # el corvejón y el tendón
+            a.append(F.tubo('p', [(-.77, y, .80), (-.87, y, .66), (-.93, y, .575), (-.90, y, .50)], [.018, .013, .020, .015], m, z, 10))
+        else:
+            a.append(F.tubo('p', [(.47, y, .90), (.415, y, .80), (.45, y, .68)], [.02, .026, .015], m, z, 10))
+        c = [_uv(_piel('p', a, m, .008, 3), lambda p, s: pata(p, s, x, y))]
+        u = S[-1][0]
+        for s in (-1, 1):                                               # pezuña partida
+            c.append(_metros(_anillos('p', [(u - .004, .088, .019, .026), (u + .006, .05, .024, .036), (u + .016, .0, .027, .048)], 'Casco', z, y * .96 + s * .023, 14)))
+        L.append(F.unir('%s pata %d' % (nombre, i), c, (x, y, 1.02), paso=[15., (d + fase) % 1., 1.25], **q))
     return L
 
 
 def carreta(p, rumbo, camino, con_guia=True):
     """Carreta de ruedas macizas con dos bueyes. p: el punto del suelo bajo el eje; rumbo en grados desde +X. Todo recorre el CAMINO_ de ese nombre."""
     q, z = dict(recorre=camino), 'Carreta'
-    M = 'Viga'
-    P = [F.tabla('c', (-1.05, y, .88), (1.10, y, .88 + U(-.01, .01)), .20, .04, 'Tablazon', z, alabeo=.012) for y in (-.42, -.21, 0, .21, .42)]
+    M = 'Palo de carreta'
+    P = [F.tabla('c', (-1.05, y, .88), (1.10, y, .88 + U(-.01, .01)), .20, .04, 'Tabla de carreta', z, alabeo=.012) for y in (-.42, -.21, 0, .21, .42)]
     P += [F.tronco('c', (-1.15, y, .82), (1.25, y, .82), .05, .05, M, z, .01) for y in (-.40, .40)]
     P += [F.tronco('c', (1.05, 0, .84), (3.55, 0, 1.30), .06, .05, M, z, .02), F.tronco('c', (0, -.86, .62), (0, .86, .62), .055, .055, M, z, .0), F.tronco('c', (3.42, -.95, 1.39), (3.42, .95, 1.39), .07, .06, M, z, .02)]
     for y in (-.50, .50):                                               # estacas y barandas
         P += [F.tronco('c', (x, y, .84), (x + U(-.03, .03), y * 1.12, 1.62 + U(-.12, .08)), .026, .020, M, z, .02) for x in (-.95, -.45, .05, .55, 1.02)]
-        P += [F.tabla('c', (-1.02, y * 1.06, h), (1.08, y * 1.06, h + U(-.02, .02)), .10, .025, 'Tablazon', z, arriba=(0, 1, 0), alabeo=.012) for h in (1.12, 1.42)]
+        P += [F.tabla('c', (-1.02, y * 1.06, h), (1.08, y * 1.06, h + U(-.02, .02)), .10, .025, 'Tabla de carreta', z, arriba=(0, 1, 0), alabeo=.012) for h in (1.12, 1.42)]
     P.append(F.tubo('c', [(-.98, .05, 1.0), (-.72, .02, 1.12), (-.25, -.04, 1.06), (.02, 0, 1.13), (.22, .03, 1.02)], [.10, .24, .22, .27, .08], 'Manto', z, 22, .35))      # un bulto tapado: no se dice qué es
     L = [F.unir('Carreta caja', P, (0, 0, .62), **q)]
     for y in (-.68, .68):                                               # tres tablones y dos travesaños, como las de verdad: nunca del todo redondas
-        w = [F.tubo('r', [(0, y - .045, .62), (0, y + .045, .62)], [.60, .60], 'Tablazon', z, 30, .012), F.tubo('r', [(0, y - .035, .62), (0, y + .035, .62)], [.625, .625], 'Llanta', z, 30, .008), F.tubo('r', [(0, y - .13, .62), (0, y + .13, .62)], [.10, .09], M, z, 12, .05)]
+        w = [F.tubo('r', [(0, y - .045, .62), (0, y + .045, .62)], [.60, .60], 'Tabla de carreta', z, 30, .012), F.tubo('r', [(0, y - .035, .62), (0, y + .035, .62)], [.625, .625], 'Llanta', z, 30, .008), F.tubo('r', [(0, y - .13, .62), (0, y + .13, .62)], [.10, .09], M, z, 12, .05)]
         w += [F.tabla('r', (x, y + math.copysign(.06, y), .12), (x, y + math.copysign(.06, y), 1.12), .11, .035, M, z, arriba=(0, 1, 0)) for x in (-.24, .24)]
         L.append(F.unir('Carreta rueda', w, (0, y, .62), rueda=.62, **q))
     for y, f in ((-.52, 0.), (.52, .37)):
@@ -243,5 +452,5 @@ def carreta(p, rumbo, camino, con_guia=True):
     for o in L:
         o['sin_choque'] = True
         bpy.context.view_layer.update()
-        o.matrix_world = T @ Matrix.Translation(o.location)
+        o.matrix_world = T @ o.matrix_world                             # con su giro: el cráneo viene inclinado
     return L

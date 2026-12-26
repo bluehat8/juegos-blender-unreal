@@ -34,7 +34,7 @@ En `materiales.json` (`{"NombreDelMaterial": {...}}`) o con `formas.receta()`. C
 | `contraste`, `relieve` | 1 = como el escaneo. Paredes pintadas: contraste 0,2–0,4 |
 | `rugosidad` | con escaneo, se **suma** a la suya (−0,3 a 0,3); sin escaneo, es el valor |
 | `metalico`, `especular` | |
-| `variacion`, `macro`, `macro_rugosidad` | tono propio de cada pieza, manchas grandes de color y de brillo |
+| `variacion`, `macro`, `macro_rugosidad` | tono propio de cada pieza, manchas grandes de color y de brillo. `macro` se calcula en el mundo: en lo que se mueve va en 0, o las manchas se quedan quietas mientras la pieza pasa |
 | `mugre`, `grietas`, `mojado`, `charcos`, `descascarado` + `debajo` | desgaste, de 0 a 1: la fracción de superficie que ocupa. `debajo` es el color bajo el repello |
 | `duro` | bisel de los cantos, en metros |
 | `blando` | `[cuánto, cada cuántos metros]` se ondula la forma |

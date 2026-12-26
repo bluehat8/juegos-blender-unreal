@@ -23,6 +23,7 @@ s = bpy.context.scene
 s['clima'] = 'terror'
 # La luna viene de adelante y de la derecha (dir es hacia dónde viaja la luz): aclara las fachadas de la izquierda y deja a las otras como recorte.
 s['clima_cambios'] = json.dumps(dict(sol=dict(lux=.50, temp=7200., dir=(-.55, -.50, -.67), ancho=2.)))
+P.CRANEO = next(iter(sorted((exportar.Juego().dir_importar / 'Escaneos').rglob('*skull*.glb'))), None)      # con un cráneo escaneado, los bueyes lo llevan a la vista
 P.recetas()
 F.receta('Barro', tipo='superficie', escaneo='Piedra', metros=1.8, color=(.26, .21, .16), relieve=1.6, macro=.4, mugre=.6, mojado=.35, charcos=.06, suave=80)
 F.receta('Cascote', tipo='superficie', escaneo='Yeso', metros=.9, color=(.38, .32, .25), variacion=.45, mugre=.7, suave=30)
@@ -177,6 +178,8 @@ P.carreta((-17.5, Y, altura(-17.5, Y) + .05), 0, 'Carreta')
 # La luz va detrás de ella, a contraluz de quien mira: se ven las costillas, las ruedas y el bulto, no las caras.
 # Lejos y muy abierta: con un cono de 70° se le ve el borde y parece el faro de un camión.
 F.luz('Luz de la carreta', (-25.5, Y + .8, 3.4), 5200, 7000, 'SPOT', (-10., Y, .8), cono=150, radio=38., niebla=1.5, bulbo=30, recorre='Carreta')
+# Un relleno flojo del lado de quien mira, que viaja con ella: sin él, el pelaje y el cráneo quedan en pura silueta.
+F.luz('Relleno de la carreta', (-11.6, Y - 3., 1.7), 650, 5600, radio=9., niebla=0., bulbo=25, sin_sombra=True, recorre='Carreta')
 F.volumen('SONIDO_A_Carreta', -18.5, -16.5, Y - 1, Y + 1, 0, 2, volumen=1., caida=42., recorre='Carreta')
 # «No dobla en las esquinas: se calla, y se la oye en la otra calle»: vuelve a sonar, sola, por la calle donde está el jugador.
 F.camino('Eco', [(0, -4., .5), (eje(12), 12., .5), (eje(24), 24., .5)], velocidad=.85, arranca='fin:Carreta', espera=6., aparece=True, al_final='desaparece', funde=3.)
