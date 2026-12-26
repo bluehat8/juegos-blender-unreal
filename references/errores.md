@@ -12,6 +12,8 @@ Buscá el síntoma. Lo que dice **[resuelto]** ya está dentro de los scripts: s
 | Palmera o planta con brillo raro | Su normal usa la segunda UV | `uv_normal: 1` |
 | Pared pintada que parece mármol | Escaneo manchado teñido con todo el contraste | `contraste` 0,2–0,4 |
 | Imagen naranja | Balance de blancos por defecto con lámparas cálidas | `blanco` cerca de 5000 en interiores |
+| Lo que alumbra la linterna sale blanco y sin detalle | Escena nocturna con exposición muy abierta; y al cerrar el haz, los mismos lúmenes se concentran | `juego_linterna.cerrar(ancho, brillo)` reparte los lúmenes; brillo según la distancia al cuadrado |
+| Una tela negra se ve gris al alumbrarla de frente | La pelusa del material de tela devuelve luz | Bajar `pelusa` en la receta |
 | Pantallas de lámpara grises | Emisión en 0–1 en vez de valores reales | `tipo: pantalla` con `nits` de verdad (10–80 en una escena nocturna) |
 | Una habitación tiene la luz de otra | El SkyLight atraviesa paredes finas | Bajar `cielo` por zona con NIEBLA_x |
 | Dos nieblas, una no aparece | Unreal dibuja una sola niebla de altura | Una sola, que cambia por zona **[resuelto]** |
@@ -78,5 +80,6 @@ Buscá el síntoma. Lo que dice **[resuelto]** ya está dentro de los scripts: s
 
 ## Proceso
 - Dos programas pesados a la vez (Unreal y un render) llenan 16 GB y todo se arrastra: uno por vez.
+- Una prueba puede dejar el juego en otro estado (la linterna prendida) y hacer fallar a la siguiente: cada una empieza poniendo lo suyo en cero.
 - No dejar que dos sesiones escriban los mismos archivos.
 - Si «algo raro» aparece en lo que hizo otra sesión, primero mirar si la persona lo pidió. Una vez se borró sangre que había pedido.

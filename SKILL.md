@@ -46,7 +46,7 @@ blender -b Nombre.blend -P SK/blender/vistazo.py -- vistas           # segundos:
 PY -X utf8 SK/scripts/sesion.py importar:Nombre caminar:Nombre       # abre Unreal una vez, importa, camina y lo cierra
 PY -X utf8 SK/scripts/fotos.py Nombre capturas                       # el juego real, con su luz
 blender -b --factory-startup -P SK/scripts/comparar.py -- ref.jpg capturas/x.png par.png
-PY -X utf8 SK/scripts/probar.py Nombre aguas rutas linterna eventos  # juega solo y dice qué falla
+PY -X utf8 SK/scripts/probar.py Nombre aguas rutas linterna eventos revela  # juega solo y dice qué falla
 ```
 
 El vistazo va siempre antes de Unreal: un error de encuadre o de escala se ve en 5 segundos en vez de 4 minutos.

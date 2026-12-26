@@ -482,21 +482,100 @@ def silla(nombre, x, y, z, giro, mat, zona, caida=0., **props):
             o[k] = v
 
 
-def figura(nombre, x, y, z, alto, giro, mat, zona, **props):
+def suave(puntos, n):
+    """n puntos sobre una curva que pasa por todos los dados."""
+    P = [Vector(p) for p in puntos]
+    P = [P[0] * 2 - P[1]] + P + [P[-1] * 2 - P[-2]]
+    L = []
+    for i in range(n):
+        t = i / (n - 1) * (len(P) - 3)
+        k = min(int(t), len(P) - 4)
+        a, b, c, d = P[k:k + 4]
+        t -= k
+        L.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t ** 2 + (3 * b - a - 3 * c + d) * t ** 3))
+    return L
+
+
+def velo(nombre, mat, vacio, zona, choques, frente=.19, largo=(1.02, 1.30), alto=.258, valle=.05, cuadros=46, **props):
+    """Manto echado sobre la cabeza, con la cara hacia +X y el origen en el cuello: gira y cae desde ahí. Es una simulación de tela
+    («alto»: dónde se apoya en la coronilla; «valle»: cuánto suben los bultos de los costados)
+    sobre «choques» (cabeza, cuernos, hombros): se adivina que abajo hay algo, sin que se sepa qué. Adentro, una cara de nada («vacio», un negro mate)."""
+    sc, nx, ny = bpy.data.scenes.new('tela'), 50, 64                    # poca malla para caer, y se afina después: con el doble tarda minutos
+    f = U(0, 40)
+    V = [(frente - largo[0] * i / (nx - 1) + .02 * noise.noise(Vector((k * .13, 3, f))) * (i < 3), (k / (ny - 1) - .5) * largo[1], alto + valle * min(1., (abs(k / (ny - 1) - .5) * largo[1] / .11) ** 2) + .012 * noise.noise(Vector((i * .17, k * .17, f)))) for i in range(nx) for k in range(ny)]
+    me = bpy.data.meshes.new(nombre)
+    me.from_pydata(V, [], [(i * ny + k, i * ny + k + 1, (i + 1) * ny + k + 1, (i + 1) * ny + k) for i in range(nx - 1) for k in range(ny - 1)])
+    o = bpy.data.objects.new(nombre, me)
+    sc.collection.objects.link(o)
+    g = o.vertex_groups.new(name='fijo')                                # la coronilla: si no, el peso de atrás se la lleva
+    g.add([n for n, v in enumerate(V) if abs(v[1]) < .035 and -.03 < v[0] < .07], 1., 'REPLACE')
+    T = []
+    for q in choques:
+        x = bpy.data.objects.new('choque', q.data.copy())
+        x.matrix_world = q.matrix_world
+        sc.collection.objects.link(x)
+        x.modifiers.new('Choque', 'COLLISION')
+        x.collision.thickness_outer = .010
+        x.collision.cloth_friction = 12.
+        T.append(x)
+    m = o.modifiers.new('Tela', 'CLOTH')
+    s, c = m.settings, m.collision_settings
+    s.quality, s.mass, s.vertex_group_mass = 5, .28, 'fijo'
+    s.tension_stiffness = s.compression_stiffness = 18.
+    s.shear_stiffness, s.bending_stiffness, s.air_damping = 6., .35, 2.5
+    c.collision_quality, c.distance_min = 2, .008
+    m.point_cache.frame_start, m.point_cache.frame_end = 1, cuadros
+    sc.frame_start, sc.frame_end = 1, cuadros
+    for n in range(1, cuadros + 1):
+        sc.frame_set(n)
+    e = o.evaluated_get(sc.view_layers[0].depsgraph)
+    P = [v.co.copy() for v in e.data.vertices]
+    quieta = max((P[n] - Vector(V[n])).length for n in range(len(V)))
+    if quieta < .05:
+        print('  la tela no cayó:', nombre)
+    for v, q in zip(me.vertices, P):
+        v.co = q
+    o.modifiers.clear()
+    for x in T:
+        bpy.data.objects.remove(x)
+    sc.collection.objects.unlink(o)
+    bpy.data.scenes.remove(sc)
+    me.materials.append(bpy.data.materials.get(mat) or bpy.data.materials.new(mat))
+    poner(o, zona)
+    m = o.modifiers.new('Fina', 'SUBSURF')
+    m.levels = m.render_levels = 2
+    m = o.modifiers.new('Grueso', 'SOLIDIFY')
+    m.thickness, m.offset = .005, 0.
+    W, E = [], 30
+    for i in range(E + 1):
+        a = math.radians(-70 + 150 * i / E)
+        for k in range(31):
+            b = math.radians(-80 + 160 * k / 30)
+            W.append((.012 + .100 * math.cos(a) * math.cos(b), .096 * math.cos(a) * math.sin(b), .125 + .128 * math.sin(a)))
+    v = malla(nombre + ' nada', W, [(i * 31 + k, i * 31 + k + 1, (i + 1) * 31 + k + 1, (i + 1) * 31 + k) for i in range(E) for k in range(30)], vacio, zona)
+    return unir(nombre, [o, v], (0, 0, 0), **props)
+
+
+def figura(nombre, x, y, z, alto, giro, mat, zona, cabeza=True, **props):
     """Silueta alta envuelta en un manto. Lo que da miedo es no distinguir nada: sin cara, sin detalles, y siempre a contraluz.
     Con la etiqueta «silueta» desaparece cuando el jugador se acerca."""
     # altura relativa, medio ancho, medio fondo, cuánto pliegue
-    P = [(0, .30, .27, 1.), (.10, .27, .24, 1.), (.30, .235, .20, .8), (.50, .215, .175, .55), (.66, .205, .16, .35), (.76, .20, .145, .2), (.815, .165, .125, .12), (.845, .085, .09, .05),
+    P = [(0, .30, .27, 1.), (.10, .27, .24, 1.), (.30, .235, .20, .8), (.50, .215, .175, .95), (.66, .205, .16, .85), (.76, .20, .145, .6), (.815, .165, .125, .35), (.845, .085, .09, .05),
          (.865, .052, .07, .02), (.895, .062, .083, .0), (.93, .070, .094, .0), (.965, .064, .086, .0), (.99, .038, .05, .0), (1., .004, .004, .0)]
+    if not cabeza:                                                      # termina en el cuello: la cabeza y la capucha van aparte (ver capucha)
+        P = P[:9] + [(.872, .004, .006, .0)]
     V, c, f = [], 72, U(0, 40)
     for i in range(len(P) - 1):
-        n = max(1, int((P[i + 1][0] - P[i][0]) * alto / .05))
+        n = max(3 if i > 3 else 1, int((P[i + 1][0] - P[i][0]) * alto / .05))
         for j in range(n + (i == len(P) - 2)):
             t = j / n
-            h, a, b, k = (P[i][m] * (1 - t) + P[i + 1][m] * t for m in range(4))
+            q0, q1, q2, q3 = P[max(i - 1, 0)], P[i], P[i + 1], P[min(i + 2, len(P) - 1)]        # curva, no quiebres: hombros caídos y no de botella
+            h, a, b, k = (.5 * (2 * q1[m] + (q2[m] - q0[m]) * t + (2 * q0[m] - 5 * q1[m] + 4 * q2[m] - q3[m]) * t ** 2 + (3 * q1[m] - q0[m] - 3 * q2[m] + q3[m]) * t ** 3) for m in range(4))
+            a, b = max(a, .003), max(b, .003)
             for q in range(c):
                 g = 2 * math.pi * q / c
-                r = 1 + k * (.10 * math.sin(g * 9 + 1.6 * noise.noise(Vector((g, h * 2, f)))) + .16 * noise.noise(Vector((math.cos(g) * 2, math.sin(g) * 2, h * 1.5 + f))))
+                s = Vector((math.cos(g), math.sin(g), 0))
+                r = 1 + k * (.085 * math.sin(g * 9 + 3.2 * noise.noise(Vector((s.x * 1.6, s.y * 1.6, h * 1.3 + f)))) + .045 * math.sin(g * 23 + 4 * noise.noise(Vector((s.x * 3, s.y * 3, h * 2 + f + 9)))) + .16 * noise.noise(Vector((math.cos(g) * 2, math.sin(g) * 2, h * 1.5 + f))))
                 V.append((a * alto * .80 * math.cos(g) * r + .03 * math.sin(h * 3), b * alto * .70 * math.sin(g) * r - .03 * h * h, h * alto + (.012 * math.sin(g * 5) if h == 0 else 0)))
     n = len(V) // c
     F = [(j * c + q, j * c + (q + 1) % c, (j + 1) * c + (q + 1) % c, (j + 1) * c + q) for j in range(n - 1) for q in range(c)]

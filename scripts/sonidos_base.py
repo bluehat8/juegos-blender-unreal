@@ -149,8 +149,22 @@ def linterna():
     return x
 
 
+def revela():
+    # Se abre la capucha: un golpe grave, huesos que crujen y una bocanada de aire al revés que se corta en seco.
+    n = int(2.6 * SR)
+    t = np.arange(n) / SR
+    x = 1.3 * np.sin(2 * np.pi * (34 * t + 26 * (1 - np.exp(-t * 7)) / 7)) * np.exp(-t * 2.4) * np.minimum(t / .004, 1)
+    r = np.random.default_rng(91)
+    for i in range(17):
+        m = int(r.uniform(.006, .030) * SR)
+        poner(x, ruido(m, 500, 3800, 300 + i, .3) * np.exp(-np.arange(m) / m * 4), int((.05 + 1.1 * (i / 17) ** 1.4) * SR), r.uniform(.25, .8))
+    q = np.clip(t / 1.5, 0, 1) ** 3 * (t < 1.5)
+    x += .75 * (ruido(n, 260, 2600, 320, .8) + .5 * ruido(n, 2600, 7000, 321)) * q
+    return x + .25 * sum(np.sin(2 * np.pi * f * t + i) for i, f in enumerate((61.7, 65.4, 92.5))) * np.exp(-t * 1.1) * np.minimum(t / .02, 1)
+
+
 TODOS = dict(A_Dron=(dron, -24), A_Viento=(viento, -26), A_Grillos=(grillos, -28), A_Lago=(lago, -26), A_Cascada=(cascada, -22), A_BajoAgua=(bajo_agua, -24),
-             A_Zumbido=(zumbido, -32), A_Carreta=(carreta, -24), A_Chapuzon=(chapuzon, -20), A_Linterna=(linterna, -24))
+             A_Zumbido=(zumbido, -32), A_Carreta=(carreta, -24), A_Chapuzon=(chapuzon, -20), A_Linterna=(linterna, -24), A_Revela=(revela, -17))
 if __name__ == '__main__':
     arg = sys.argv[1:]
     if arg and arg[0] not in TODOS:

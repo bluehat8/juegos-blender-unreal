@@ -61,4 +61,9 @@ Los números sirven para encontrar el rumbo, porque el ojo se acostumbra a lo os
 - El jugador camina lento y su linterna alumbra poco. Al apuntarla, la niebla devuelve la luz: ver más es ver menos.
 - Mover una sola cosa entre dos visitas al mismo cuarto. No avisar.
 - Un solo sobresalto fuerte en todo el juego, y no donde se espera.
+- **Que la cara la busque el jugador.** La guía de la carreta (`pueblo.guia`) se detiene, se calla y gira solo la cabeza, despacio. Bajo el manto hay un negro sin nada. Si el jugador no hace nada, sigue de largo; si la alumbra, cae el manto, se ve un segundo y medio y la linterna se muere. Cuando vuelve la luz, no está. El susto es culpa suya, y eso lo hace peor.
+- Orden que funciona: primero el silencio, un segundo de nada, después el movimiento. Nunca las tres cosas juntas.
+- **La cara sale de lo negro.** En la primera versión la calavera se veía gris y no asustaba: la linterna alumbraba también la pared de atrás. Lo que lo arregló, todo a la vez en el instante en que cae el manto: se apagan las demás luces de la escena, el haz se cierra sobre la cara con el brillo repartido según la distancia (`juego_linterna.cerrar`) y la vista se acerca sola un par de segundos. Después todo vuelve a lo normal.
+- La cara solo se muestra si la cabeza llegó a mirar al jugador. Desde atrás el cuello no alcanza, y alumbrarle la nuca no puede revelar nada.
+- **Antes de mostrar, sugerir.** El manto cae sobre los cuernos, así que de lejos la silueta está mal y no se sabe por qué.
 - Regla de oro: el lugar tiene que dar miedo **vacío**. Si no, falta luz, sonido o plano; no falta monstruo.

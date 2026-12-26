@@ -17,6 +17,8 @@ Qué significa cada cosa en Blender (medidas en metros, z arriba):
   Vacío CUBO EVENTO_x         al entrar pasa algo: «apaga», «enciende», «suena», «muestra», «oculta», «espera», «tras», «al_salir» (juego_eventos.py).
   Curva CAMINO_x              por dónde anda algo: «velocidad», «arranca», «espera», «aparece», «al_final». Lo que la recorre (piezas, luces y sonidos)
                               lleva la propiedad «recorre»: x, y se modela parado en el primer punto. «rueda»: radio. «paso»: [grados, fase, zancada].
+                              «para» (m), «pausa» (s), «mira» (grados), «revela» (linterna): se detiene, gira la pieza «gesto»: capucha hacia el jugador y,
+                              si la alumbran, cae y deja ver la pieza «gesto»: cabeza (ver references/estetica_terror.md).
   Propiedades «grupo» y «oculto»  para mostrar o esconder piezas desde un evento.
   Propiedad «clima» de la escena: noche_luna, atardecer, dia, terror, interior.
   Propiedad «clima_cambios»   JSON con lo que cambia de ese clima; un bloque (sol, niebla) se reemplaza entero. Ej.: {"cinta": {}} suma la cámara vieja.
@@ -64,7 +66,7 @@ def props(ob):
     if isinstance(q.get('etiquetas'), str):
         q['etiquetas'] = [t.strip() for t in q['etiquetas'].split(',') if t.strip()]
     # Lo que se mueve o se esconde viaja como etiqueta del actor.
-    de = [k + ':' + (':'.join('%g' % v for v in q[k]) if isinstance(q[k], list) else str(q[k])) for k in ('recorre', 'rueda', 'paso', 'grupo') if k in q] + (['oculto'] if q.get('oculto') else [])
+    de = [k + ':' + (':'.join('%g' % v for v in q[k]) if isinstance(q[k], list) else str(q[k])) for k in ('recorre', 'rueda', 'paso', 'gesto', 'grupo') if k in q] + (['oculto'] if q.get('oculto') else [])
     if de:
         q['etiquetas'] = list(q.get('etiquetas', [])) + de
         q['movil'] = q.get('movil') or 'recorre' in q

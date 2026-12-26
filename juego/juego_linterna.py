@@ -10,7 +10,7 @@ import juego_nado as N
 LUMENES, DURA, OTRA_VEZ = 520., 9., 25.       # luz; segundos que se queda el cartel; segundos afuera para que vuelva a salir
 LUGAR = (24., 15., -17.)                      # la mano: adelante, a la derecha y abajo de los ojos (cm)
 AVISO = {}                                    # caja: [x0,x1,y0,y1,z0,z1] en metros de Blender; buceando: solo si está nadando
-LIMPIO = dict(w=None, luz=None, cartel=None, mat=None, on=False, tecla=False, fuerza=0., op=0., aviso='listo', t=0., fuera=0., giro=None, reloj=0., n=0)
+LIMPIO = dict(w=None, luz=None, cartel=None, mat=None, on=False, tecla=False, fuerza=0., muerta=0., total=0., meta=(1., 1.), foco=[1., 1.], cono=None, op=0., aviso='listo', t=0., fuera=0., giro=None, reloj=0., n=0)
 E = dict(LIMPIO)
 
 
@@ -39,6 +39,16 @@ def buscar(w, c):
     return True
 
 
+def cerrar(ancho=1., brillo=1.):
+    """Estrecha el haz (ancho: parte del ángulo) y cambia lo que ilumina en su centro (brillo). Sin nada, vuelve a lo normal."""
+    E['meta'] = (ancho, brillo)
+
+
+def morir(s):
+    """Se apaga sola s segundos, con un último amague, y vuelve si estaba prendida. Un solo destello: nada de parpadeo rápido."""
+    E.update(muerta=float(s), total=float(s))
+
+
 def cuadro(dt):
     w = B.mundo()
     if not w:
@@ -62,12 +72,25 @@ def cuadro(dt):
         E['on'] = not E['on']
         B.sonar(w, 'A_Linterna', 2., 1. if E['on'] else .88)
     E['tecla'] = k
-    f = E['fuerza'] + ((1. if E['on'] else 0.) - E['fuerza']) * (1. - math.exp(-26. * dt))      # el filamento no es instantáneo
+    meta = 1. if E['on'] else 0.
+    if E['muerta'] > 0.:
+        t = E['total'] - E['muerta']
+        E['muerta'] -= dt
+        meta *= .45 if .30 < t < .62 else 0.
+    f = E['fuerza'] + (meta - E['fuerza']) * (1. - math.exp(-26. * dt))      # el filamento no es instantáneo
     f = 0. if f < .004 else f
-    if f != E['fuerza']:
+    v = 1. - math.exp(-5. * dt)
+    g = [a + (b - a) * v if abs(b - a) > .004 else b for a, b in zip(E['foco'], E['meta'])]
+    if f != E['fuerza'] or g != E['foco']:
+        c0 = E['cono'] = E['cono'] or (E['luz'].get_editor_property('inner_cone_angle'), E['luz'].get_editor_property('outer_cone_angle'))
+        if g != E['foco']:
+            E['luz'].set_outer_cone_angle(c0[1] * g[0])
+            E['luz'].set_inner_cone_angle(c0[0] * g[0])
+        # Va en lúmenes: con el haz más cerrado, los mismos lúmenes queman. Se reparte para que «brillo» sea lo que llega al centro.
+        r = (1. - math.cos(math.radians(c0[1] * g[0]))) / (1. - math.cos(math.radians(c0[1])))
         E['luz'].set_visibility(f > 0.)
-        E['luz'].set_intensity(LUMENES * f)
-        E['fuerza'] = f
+        E['luz'].set_intensity(LUMENES * f * r * g[1])
+        E['fuerza'], E['foco'] = f, g
     if f > 0.:
         # La mano llega un poco tarde al girar la vista, y respira.
         r = pc.get_control_rotation()

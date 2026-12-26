@@ -187,6 +187,9 @@ def rutas():
 
 def linterna():
     yield from espera(1.5, F=0.)
+    if F.E['on']:           # otra prueba puede haberla dejado prendida
+        yield from espera(.2, F=1.)
+        yield from espera(.8, F=0.)
     yield from espera(.8, F=1.)
     di(linterna='prende', bien=bool(F.E['on']) and F.E['fuerza'] > .9, lumenes=round(F.LUMENES * F.E['fuerza']))
     yield from espera(.2, F=0.)
@@ -246,11 +249,76 @@ def eventos():
     yield from zonas([(n, q) for n, q in EV.E['ev'].items() if q.get('tras')])
 
 
+def revela():
+    """Lo que se detiene y mira: una pasada sin alumbrarlo (sigue de largo, no muestra nada) y otra con la linterna (cae la capucha, la luz se muere, desaparece y la luz vuelve)."""
+    yield from espera(1.5, F=0.)
+    ojos = lambda: pc.player_camera_manager.get_camera_location()
+    for n, k in EV.E['cam'].items():
+        if not k.q.get('revela'):
+            continue
+        L = [V(p[0] * 100, -p[1] * 100, p[2] * 100 + 100) for d in D for p in d.get('lugares', {}).values()]
+        alto = k.en(float(k.q['para']) * 100)
+        L = sorted((p for p in L if 200 < (p - alto).length() < 1500 and not B.rayo(w, c, p + V(0, 0, 60), alto + V(0, 0, 240))), key=lambda p: (p - alto).length())
+        # El cuello gira hasta «mira» para cada lado: hace falta un lugar delante, y si hay uno detrás se prueba que desde ahí no muestre nada.
+        gira = lambda p: abs((math.degrees(math.atan2(p.y - alto.y, p.x - alto.x)) - k.rumbo(float(k.q['para']) * 100) + 180) % 360 - 180)
+        tope = float(k.q.get('mira', 80.))
+        A, L = [p for p in L if gira(p) > tope + 30], [p for p in L if gira(p) < tope - 10]
+        if not L:
+            di(revela=n, bien=False, nota='ningún LUGAR_ a menos de 15 m, delante de donde se detiene, la ve')
+            continue
+
+        def mirando(s, listo=lambda: False, **t):
+            q = 0.
+            while q < s and not listo():
+                if k.cara():
+                    pc.set_control_rotation(U.MathLibrary.find_look_at_rotation(ojos(), k.cara()))
+                teclas(**t)
+                q += dt()
+                yield
+        ve = lambda g: any(not p[0].get_editor_property('hidden') for p in k.piezas.values() if p[5] == g)
+        son = lambda: any(q.is_playing() for q in (p[0].get_component_by_class(U.AudioComponent) for p in k.piezas.values()) if q)
+        for luz in (False, True) if not A else (None, False, True):
+            if F.E['on']:
+                yield from espera(.2, F=1.)
+                yield from espera(.2, F=0.)
+            c.set_actor_location(L[0] if luz is not None else A[0], False, True)
+            k.arrancar()
+            k.s = float(k.q['para']) * 100 - 50.
+            yield from mirando(3., lambda: k.fase == 'para', F=0.)
+            yield from mirando(4.5, F=0.)
+            if luz is None:
+                yield from mirando(.2, F=1.)
+                yield from mirando(2., F=0.)
+                di(revela=n, paso='desde atrás no muestra nada', bien=k.fase == 'para' and F.E['fuerza'] > .9 and not ve('cabeza'), fase=k.fase, giro=round(k.cuello[0]), linterna=round(F.E['fuerza'], 2))
+                k.s = k.largo - 5.
+                k.fase = 'sigue'
+                yield from espera(1.5)
+                continue
+            p, o = k.cara(), c.get_actor_location()
+            falta = (math.degrees(math.atan2(o.y - p.y, o.x - p.x)) - k.h0 - k.cuello[0] + 180) % 360 - 180 if p else 999
+            di(revela=n, paso='se detiene, calla y mira', bien=k.fase == 'para' and k.marcha < .05 and not son() and abs(falta) < 8 and ve('capucha') and not ve('cabeza'), fase=k.fase, giro=round(k.cuello[0]), le_falta=round(falta, 1))
+            if not luz:
+                yield from mirando(float(k.q.get('pausa', 7.)), lambda: k.fase == 'sigue', F=0.)
+                yield from espera(2.)
+                di(revela=n, paso='sin alumbrarla, sigue', bien=k.fase == 'sigue' and k.marcha > .8 and not ve('cabeza'), fase=k.fase)
+                k.s = k.largo - 5.
+                yield from espera(1.5)
+                continue
+            yield from mirando(.2, F=1.)
+            yield from mirando(3., lambda: k.fase == 'cara', F=0.)
+            yield from mirando(1., F=0.)
+            di(revela=n, paso='al alumbrarla, muestra la cara', bien=k.fase == 'cara' and k.caida == 1. and k.brillo < .1 and bool(EV.E['fov']) and EV.E['fov'][1] < .8 and (ve('cabeza') or not any(q[5] == 'cabeza' for q in k.piezas.values())), fase=k.fase, linterna=round(F.E['fuerza'], 2))
+            yield from espera(2.2)
+            di(revela=n, paso='la linterna se muere y ya no está', bien=k.estado == 'fin' and F.E['fuerza'] < .1 and not ve('capucha'), estado=k.estado, linterna=round(F.E['fuerza'], 2))
+            yield from espera(4.5)
+            di(revela=n, paso='vuelve la luz', bien=F.E['fuerza'] > .9 and not EV.E['fov'], vista='normal' if not EV.E['fov'] else 'cerrada', linterna=round(F.E['fuerza'], 2))
+
+
 def guion():
     while not N.M:
         yield
     for k in QUE:
-        yield from dict(aguas=aguas, rutas=rutas, linterna=linterna, eventos=eventos)[k]()
+        yield from dict(aguas=aguas, rutas=rutas, linterna=linterna, eventos=eventos, revela=revela)[k]()
     di(fin=True, cuadros_por_segundo=round(T['n'] / max(T['dt'], 1e-6), 1), errores=B.ERRORES)
 
 

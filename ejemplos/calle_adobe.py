@@ -23,6 +23,7 @@ s = bpy.context.scene
 s['clima'] = 'terror'
 # La luna viene de adelante y de la derecha (dir es hacia dónde viaja la luz): aclara las fachadas de la izquierda y deja a las otras como recorte.
 s['clima_cambios'] = json.dumps(dict(sol=dict(lux=.50, temp=7200., dir=(-.55, -.50, -.67), ancho=2.)))
+P.CALAVERA = next(iter(sorted(f for f in (exportar.Juego().dir_importar / 'Escaneos').rglob('*calavera*') if f.suffix in ('.fbx', '.glb'))), None)       # lo que hay bajo el manto de la guía
 P.CRANEO = next(iter(sorted((exportar.Juego().dir_importar / 'Escaneos').rglob('*skull*.glb'))), None)      # con un cráneo escaneado, los bueyes lo llevan a la vista
 P.recetas()
 F.receta('Barro', tipo='superficie', escaneo='Piedra', metros=1.8, color=(.26, .21, .16), relieve=1.6, macro=.4, mugre=.6, mojado=.35, charcos=.06, suave=80)
@@ -173,7 +174,8 @@ for v in range(3):
 
 # ---------------------------------------------------------------- la carreta: sale cuando uno se acerca a la esquina, llega al cruce y ahí se apaga
 Y = 41.4
-F.camino('Carreta', [(-17.5, Y, altura(-17.5, Y) + .05), (-12., Y - .1, .0), (-5.6, Y + .1, .0)], velocidad=.85, arranca='Cerca', espera=2., aparece=True, al_final='desaparece', funde=.35)
+F.camino('Carreta', [(-17.5, Y, altura(-17.5, Y) + .05), (-12., Y - .1, .0), (-5.6, Y + .1, .0)], velocidad=.85, arranca='Cerca', espera=2., aparece=True, al_final='desaparece', funde=.35,
+         para=10.3, pausa=8., mira=85., revela='linterna')              # se detiene, se calla y mira; al que la alumbra le muestra la cara
 P.carreta((-17.5, Y, altura(-17.5, Y) + .05), 0, 'Carreta')
 # La luz va detrás de ella, a contraluz de quien mira: se ven las costillas, las ruedas y el bulto, no las caras.
 # Lejos y muy abierta: con un cono de 70° se le ve el borde y parece el faro de un camión.

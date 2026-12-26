@@ -71,6 +71,7 @@ Los módulos de `juego/` se copian a `Content/Python` al crear el proyecto y cor
 
 **Eventos** (`juego_eventos.py`; ejemplo completo en `ejemplos/calle_adobe.py`):
 - `F.camino('Carreta', puntos, velocidad=.85, arranca='Cerca', aparece=True, al_final='desaparece')`: lo que tenga `recorre='Carreta'` (piezas, luces, sonidos) anda por ahí. Se modela parado en el primer punto. `rueda=.62` hace girar una rueda; `paso=[15, 0, 1.25]` balancea una pata.
+- Al camino se le puede pedir que se detenga y mire: `para=10.3, pausa=8., mira=85., revela='linterna'`. Las piezas llevan `gesto='capucha'` (gira y cae) y `gesto='cabeza'` (oculta hasta que la alumbran), las dos con el origen en el cuello. Se prueba con `probar.py X revela`, que necesita un `LUGAR_` a menos de 15 m con vista a la parada y delante de ella (si hay otro detrás, comprueba que desde ahí no se revele).
 - `F.volumen('EVENTO_Cerca', x0, x1, y0, y1, z0, z1, apaga='A_Grillos', funde=.25)`: al entrar, corta o prende sonidos, muestra u oculta grupos de piezas, o arranca un camino. `tras='fin:Carreta'` encadena: primero lo uno, después lo otro.
 
 **Aviso de la linterna**: necesita `T_Aviso`, que se hace con `blender -b --factory-startup -P SK/blender/cartel.py`. Sin esa imagen el aviso no aparece. Teclas: WASD, Mayús para apurar, Espacio, C o Ctrl para hundirse, F.

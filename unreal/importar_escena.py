@@ -152,6 +152,8 @@ def mapa():
         L.sonido('A_Chapuzon', None, bucle=False)
     for n in sorted({s.strip() for e in D.get('eventos', {}).values() for s in str(e.get('suena', '')).split(',') if s.strip()}):
         L.sonido(n, None, bucle=False)
+    if any(q.get('revela') for q in D.get('caminos', {}).values()):
+        L.sonido('A_Revela', None, bucle=False)
     L.linterna()
     i = D['inicio']
     s = L.crear(U.PlayerStart, L.P(i['pos'][0], i['pos'][1], i['pos'][2] + 1.), U.Rotator(0, 0, -i.get('rumbo', 0.)), 'Inicio', 'Jugador')

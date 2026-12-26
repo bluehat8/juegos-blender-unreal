@@ -12,6 +12,7 @@ import formas as F
 from mathutils import Matrix, Vector, noise
 
 U, R = F.U, F.R
+CALAVERA, CALAVERA_GIRO = None, 0       # calavera humana (.glb o .fbx, se prepara como «Calavera») y cuánto girarla para que mire a +X; sin ella, bajo la capucha no hay nada
 CRANEO = None                         # ruta de un cráneo de vaca .glb (con la escena se prepara como «Craneo»); sin él, la cabeza se modela con piel
 Z0, G, VEREDA = -.10, .55, .17        # arranque de los muros, grueso, alto de la vereda (17 cm: se sube caminando)
 
@@ -70,7 +71,10 @@ def recetas():
     F.receta('Ojo', tipo='superficie', color=(.03, .02, .016), rugosidad=.06, macro=0., macro_rugosidad=0., suave=180)
     F.receta('Tabla de carreta', tipo='superficie', escaneo='Madera', metros=1.4, color=(.15, .12, .09), variacion=.3, macro=0., mugre=.6, grietas=.5)
     F.receta('Palo de carreta', tipo='superficie', escaneo='Madera', metros=1.6, color=(.18, .15, .12), variacion=.3, macro=0., mugre=.6, grietas=.5)
-    F.receta('Manto', tipo='tela', color=(.05, .05, .05), rugosidad=.95, suave=80)
+    F.receta('Nada', tipo='superficie', color=(.004, .004, .004), rugosidad=1., suave=180)                       # el hueco de la capucha: no devuelve luz
+    F.receta('Calavera', tipo='superficie', escaneo='Calavera', metros=1., color=(.43, .36, .26), contraste=1.5, relieve=1.4, rugosidad=.62, macro=0., mugre=.2, suave=180)
+    F.receta('Cuerno viejo', tipo='superficie', escaneo='Marfil', metros=.22, color=(.20, .16, .12), contraste=1.7, relieve=2.6, rugosidad=.2, macro=0., mugre=.7, grietas=.8, suave=60)
+    F.receta('Manto', tipo='tela', color=(.022, .021, .020), rugosidad=.95, pelusa=.12, suave=80)      # con pelusa, alumbrada de frente se vuelve gris
     F.receta('Llanta', tipo='superficie', color=(.12, .09, .07), rugosidad=.7, metalico=.6, macro=.4, mugre=.6, duro=.003)
 
 
@@ -423,7 +427,92 @@ def buey(nombre, fase, claro=False, **q):
     return L
 
 
-def carreta(p, rumbo, camino, con_guia=True):
+CUERNO = ((-.005, .052, .195), (-.022, .096, .250), (-.045, .150, .262), (-.060, .197, .222), (-.048, .218, .155), (-.010, .214, .092), (.034, .204, .072), (.072, .196, .092), (.090, .196, .138))
+
+
+def cuerno_torcido(k, z='Carreta', puntos=CUERNO, grueso=.031, n=220, lados=26):
+    """Cuerno de carnero: anillos apretados, una cresta que se va enroscando y la punta lisa. k: 1 o -1, de qué lado."""
+    V = []
+    P = F.suave([(x, k * y, h) for x, y, h in puntos], n)
+    a, f = Vector((0, 0, 1)), U(0, 40)
+    for i, p in enumerate(P):
+        d = (P[min(i + 1, n - 1)] - P[max(i - 1, 0)]).normalized()
+        a = (a - d * a.dot(d)).normalized()
+        b, t = d.cross(a), i / (n - 1)
+        r = grueso * (1 - t) ** .62 + .0025
+        for q in range(lados):
+            g = 2 * math.pi * q / lados
+            s = g - k * t * 4.2                                         # la cresta da poco más de media vuelta hasta la punta
+            w = Vector((math.cos(g), math.sin(g), 0))
+            anillo = abs(math.sin(math.pi * (t * 21 + 2.2 * noise.noise(Vector((f, 0, t * 7))) + .8 * noise.noise(w * 1.4 + Vector((0, 0, t * 11 + f))) + .15 * math.sin(s)))) ** .7
+            anillo = anillo * (.55 + .6 * abs(noise.noise(Vector((3, f, t * 13))))) + .55 * noise.noise(Vector((w.x * 5, w.y * 5, t * 34 + f)))      # crecen desparejos: parejos parecen una manguera
+            V.append(p + (a * math.cos(g) + b * math.sin(g)) * r * (1 + .30 * math.exp(-(math.sin(s / 2) / .22) ** 2) + (.17 * anillo - .10) * (1 - t ** 3)))
+    C = [(i * lados + q, i * lados + (q + 1) % lados, (i + 1) * lados + (q + 1) % lados, (i + 1) * lados + q) for i in range(n - 1) for q in range(lados)]
+    return _metros(F.malla('cuerno', V, C + [tuple(range(lados))[::-1], tuple(range((n - 1) * lados, n * lados))], 'Cuerno viejo', z))
+
+
+def cabeza_guia(cuernos=True, alto=.235, z='Carreta', **q):
+    """Lo que hay bajo la capucha, con el origen en el cuello y mirando a +X. None si no hay una calavera preparada."""
+    if not CALAVERA or not hay('Calavera'):
+        return None
+    antes, f = set(bpy.data.objects), str(CALAVERA)
+    (bpy.ops.import_scene.gltf if f.endswith('.glb') else bpy.ops.import_scene.fbx)(filepath=f)
+    N = [o for o in bpy.data.objects if o not in antes]
+    bpy.context.view_layer.update()
+    P = []
+    for o in (o for o in N if o.type == 'MESH'):
+        me = o.data.copy()
+        me.transform(Matrix.Rotation(math.radians(CALAVERA_GIRO), 4, 'Z') @ o.matrix_world)
+        me.uv_layers[0].name = 'UVMetros'
+        me.materials.clear()
+        me.materials.append(bpy.data.materials.get('Calavera') or bpy.data.materials.new('Calavera'))
+        x = F.poner(bpy.data.objects.new('calavera', me), z)
+        if len(me.polygons) > 90000:                                    # los modelos generados vienen con medio millón de caras: en 23 cm no se notan y pesan
+            m = x.modifiers.new('Menos', 'DECIMATE')
+            m.ratio = 80000 / len(me.polygons)
+            bpy.context.view_layer.update()
+            x.data = bpy.data.meshes.new_from_object(x.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+            x.modifiers.clear()
+        P.append(x)
+    for o in N:
+        bpy.data.objects.remove(o)
+    X = np.array([v.co[:] for o in P for v in o.data.vertices])
+    lo, hi = X.min(0), X.max(0)
+    e = alto / (hi[2] - lo[2])
+    T = Matrix.Translation((.012, 0, .005)) @ Matrix.Scale(e, 4) @ Matrix.Translation((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]))
+    for o in P:
+        o.data.transform(T)
+        for p in o.data.polygons:
+            p.use_smooth = True
+    if cuernos:
+        P += [cuerno_torcido(k, z) for k in (-1, 1)]
+    return F.unir('Guía cabeza', P, (0, 0, 0), modelo=True, gesto='cabeza', **q)
+
+
+def guia(cuernos=True, z='Carreta', alto=1.70, cabezon=1.18, **q):
+    """La que va parada en la carreta, mirando a +X: [cuerpo, manto de la cabeza, cabeza]. La cabeza falta si no hay una calavera preparada."""
+    n = alto * .849
+    c = F.unir('Guía', [F.figura('Guía', 0, 0, 0, alto, 90, 'Manto', z, cabeza=False)], (0, 0, 0), sin_choque=True, **q)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, radius=1, location=(.012, 0, .125))
+    e = bpy.context.object
+    e.scale = (.105, .082, .125)
+    # Para chocar alcanza con bultos simples: con las mallas de verdad la tela tarda minutos.
+    X = [e, F.tubo('hombros', [(0, 0, -.52), (0, 0, -.22), (0, 0, -.13), (0, 0, -.07), (0, 0, -.02)], [.27, .25, .21, .13, .075], 'Manto', z, 24)]
+    for v in X[1].data.vertices:
+        v.co.x *= .68
+    X += [cuerno_torcido(k, z, n=16, lados=8) for k in (-1, 1)] if cuernos else []
+    bpy.context.view_layer.update()
+    v = F.velo('Guía manto', 'Manto', 'Nada', z, X, gesto='capucha', **q)
+    for o in X:
+        bpy.data.objects.remove(o)
+    L = [c, v] + [o for o in (cabeza_guia(cuernos, z=z, **q),) if o]
+    for o in L[1:]:
+        o.data.transform(Matrix.Scale(cabezon, 4))                      # apenas más grande que lo normal: molesta sin que se note
+        o.location = (0, 0, n)
+    return L
+
+
+def carreta(p, rumbo, camino, con_guia=True, cuernos=True):
     """Carreta de ruedas macizas con dos bueyes. p: el punto del suelo bajo el eje; rumbo en grados desde +X. Todo recorre el CAMINO_ de ese nombre."""
     q, z = dict(recorre=camino), 'Carreta'
     M = 'Palo de carreta'
@@ -444,9 +533,10 @@ def carreta(p, rumbo, camino, con_guia=True):
             o.location += Vector((2.45, y, 0))
             L.append(o)
     if con_guia:
-        o = F.figura('Guía', 0, 0, 0, 1.62, 0, 'Manto', z)
-        L.append(F.unir('Guía', [o], (0, 0, 0), sin_choque=True, **q))
-        L[-1].location = (.55, 0, .90)
+        # Tres piezas: el cuerpo, el manto de la cabeza (gira y cae) y lo que hay abajo, que solo se muestra en la revelación (ver CAMINO_, «revela»).
+        for o in guia(cuernos, z, **q):
+            o.location += Vector((.55, 0, .90))
+            L.append(o)
     a = math.radians(rumbo)
     T = Matrix.Translation(Vector(p)) @ Matrix.Rotation(a, 4, 'Z')
     for o in L:
