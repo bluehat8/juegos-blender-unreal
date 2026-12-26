@@ -4,15 +4,18 @@
                      al_final: queda, desaparece, vuelve (empieza de nuevo a los «cada» segundos)
                      para (m): ahí se detiene «pausa» segundos, calla y la pieza «gesto:capucha» gira hacia el jugador hasta «mira» grados
                      revela («linterna»): si en esa pausa la alumbran, cae la capucha, se ve la pieza «gesto:cabeza», la linterna se muere y todo termina
-  EVENTO_x (cubo)    al entrar el jugador: apaga, enciende (sonidos), suena (una vez), muestra, oculta (grupos). «espera», «funde» (s),
-                     «tras»: solo si ya pasó ese otro; «una_vez»; «al_salir»: se dispara al irse, no al llegar
+  EVENTO_x (cubo)    al entrar el jugador: apaga, enciende (sonidos), suena (una vez; «desde»: [x, y, z]), muestra, oculta (grupos). «espera», «funde» (s),
+                     calla / vuelve «noche»: se callan o vuelven las voces de juego_noche.py · «tras»: solo si ya pasó ese otro; «una_vez»; «al_salir»: se dispara al irse, no al llegar
+                     andar="carreta": ruedas que siguen la huella y caen en los baches, bueyes con esqueleto y ruidos atados al movimiento (juego_carreta.py)
 Etiquetas de las piezas: recorre:x · rueda:radio (gira al andar) · paso:grados:fase:zancada (pata que se balancea desde su origen) · gesto:capucha o gesto:cabeza · grupo:x · oculto
 """
 import math
 import unreal
 import juego_base as B
-import juego_linterna as L
+import juego_carreta
+import juego_noche
 
+L = B.luz_de_mano()
 E = dict(w=None, t=0., reloj=0., cam={}, ev={}, hechos=[], cola=[], son={}, vistos={}, zoom=1., fov=None)
 V, R, ML = unreal.Vector, unreal.Rotator, unreal.MathLibrary
 lista = lambda v: [t.strip() for t in v.split(',') if t.strip()] if isinstance(v, str) else list(v or [])
@@ -27,12 +30,15 @@ class Camino:
         for a, b in zip(self.P, self.P[1:]):
             self.D.append(self.D[-1] + (b - a).length())
         self.largo = self.D[-1]
+        self.andar, self.reloj, self.mundo, self.volumen = juego_carreta.Andar(self) if q.get('andar') == 'carreta' else None, 0., None, {}
         self.p0, self.h0 = self.en(0.), self.rumbo(0.)
         self.quieta()
 
     def quieta(self):
         self.fase, self.t, self.marcha, self.cuello, self.caida, self.vista = None, 0., 1., [0., 0.], 0., 0.
         self.alumbrar(1.)
+        if self.andar:
+            self.andar.limpiar()
 
     def alumbrar(self, k):
         """Las luces que viajan con él, de 0 a 1 de lo que tenían."""
@@ -51,13 +57,29 @@ class Camino:
         a, b = self.en(s - 60.), self.en(s + 60.)
         return math.degrees(math.atan2(b.y - a.y, b.x - a.x))
 
+    def sitio(self, x, y=0.):
+        """Un punto x metros por delante y y a la izquierda, a la altura del eje; y hacia dónde va."""
+        s = min(self.s, self.largo)
+        p, h = self.en(s), self.rumbo(s)
+        k = math.radians(h)
+        return p + V(100 * (x * math.cos(k) + y * math.sin(k)), 100 * (x * math.sin(k) - y * math.cos(k)), 60.), h
+
     def visible(self):
         return not (self.estado == 'quieto' and self.q.get('aparece') or self.estado == 'fin' and self.q.get('al_final', 'queda') != 'queda')
 
     def sumar(self, a, t):
         # Un mapa que se descarga y vuelve trae la pieza en su lugar de origen: por eso alcanza con anotar dónde estaba al encontrarla.
         n = [float(v) for v in t['paso'].split(':')] if isinstance(t.get('paso'), str) else None
-        self.piezas[a.get_path_name()] = (a, a.get_actor_location() - self.p0, a.get_actor_rotation(), float(t.get('rueda', 0)) * 100, n, t.get('gesto'))
+        o, r = a.get_actor_location() - self.p0, a.get_actor_rotation()
+        if self.andar:                                                  # visto desde la carreta, que mira hacia +X
+            o, r = ML.greater_greater_vector_rotator(o, R(yaw=-self.h0)), ML.compose_rotators(r, R(yaw=-self.h0))
+            k = a.get_component_by_class(unreal.SkeletalMeshComponent)
+            if k:
+                f = [float(v) for v in t['anim'].split(':')]
+                self.andar.tramos, self.andar.zancada = tuple(f[:3]), f[3]
+                k.stop()
+        self.piezas[a.get_path_name()] = (a, o, r, float(t.get('rueda', 0)) * 100, n, t.get('gesto'))
+        self.volumen[a.get_path_name()] = t
         ver(a, self.visible() and (t.get('gesto') != 'cabeza' or self.fase == 'cara'))
         l = a.get_component_by_class(unreal.LightComponent)
         if l and a.get_path_name() not in self.luces:
@@ -94,7 +116,7 @@ class Camino:
         o, f = pc.player_camera_manager.get_camera_location(), pc.get_control_rotation().get_forward_vector()
         d = p - o
         n = d.length()
-        return n < 1800. and (d.x * f.x + d.y * f.y + d.z * f.z) / max(n, 1.) > .975 and not B.rayo(E['w'], c, o, p)
+        return n < L.ALCANCE[0] and (d.x * f.x + d.y * f.y + d.z * f.z) / max(n, 1.) > L.ALCANCE[1] and not B.rayo(E['w'], c, o, p)
 
     def parada(self, dt, g):
         """Se frena, se calla y mira. Si la alumbran, se deja ver."""
@@ -102,6 +124,8 @@ class Camino:
         p, (c, _) = self.cara(), B.jugador(E['w'])
         sigue = self.fase == 'sigue'
         self.marcha += ((1. if sigue else 0.) - self.marcha) * (1. - math.exp(-2.6 * dt))
+        if self.andar and self.t <= dt and self.fase == 'para':
+            self.andar.detener(self.s / 100)
         if p and c:
             o = c.get_actor_location() + V(0, 0, 60.) - p
             m, k = float(self.q.get('mira', 80.)), (0., 0.)
@@ -137,7 +161,11 @@ class Camino:
 
     def cuadro(self, dt):
         antes, alto = self.s, float(self.q.get('para', 0.)) * 100
-        self.s += float(self.q.get('velocidad', .8)) * 100 * dt * self.marcha
+        self.reloj, self.mundo = E['reloj'], E['w']
+        if self.andar:
+            self.s += 100 * self.andar.avanzar(antes / 100, dt, not self.fase or self.fase == 'sigue')
+        else:
+            self.s += float(self.q.get('velocidad', .8)) * 100 * dt * self.marcha
         if alto and not self.fase and antes < alto <= self.s:
             self.fase, self.t = 'para', 0.
             self.voz(False, .5)
@@ -145,6 +173,11 @@ class Camino:
         p, g = self.en(s), self.rumbo(s) - self.h0
         if self.fase:
             self.parada(dt, g)
+        if self.andar:
+            self.con_peso(antes / 100, s / 100, p, dt)
+            if self.s >= self.largo:
+                self.terminar()
+            return
         k, h = math.radians(g), math.radians(self.h0)
         # Traqueteo: ruedas viejas sobre tierra. Va con la distancia, no con el tiempo, así al frenar se queda quieto.
         m, traq = s / 100, float(self.q.get('traqueteo', 1.))
@@ -162,6 +195,26 @@ class Camino:
             a.set_actor_rotation(ML.compose_rotators(ML.compose_rotators(r0, ML.rotator_from_axis_and_angle(lado, ang)) if ang else r0, giro), True)
         if self.s >= self.largo:
             self.terminar()
+
+    def con_peso(self, antes, m, p, dt):
+        A, h = self.andar, R(yaw=self.rumbo(m * 100))
+        A.mover(m, dt)
+        A.ruidos(antes, m, dt)
+        for n, (a, o, r0, _, _, gesto) in self.piezas.items():
+            t = self.volumen[n]
+            if gesto and self.fase:
+                e = self.caida ** 1.6 if gesto == 'capucha' else 0.
+                r0 = ML.compose_rotators(R(0., self.cuello[1] + 118. * e, self.cuello[0]), r0)
+                a.set_actor_scale3d(V(1., 1. - .25 * e, 1. - .55 * e))
+                if gesto == 'capucha':
+                    o = o + V(-17. * self.caida, 0., -13.6 * self.caida)
+            q, r = A.pieza(a, o, r0, t, m, dt)
+            a.set_actor_location(p + ML.greater_greater_vector_rotator(q, h), False, True)
+            a.set_actor_rotation(ML.compose_rotators(r, h), True)
+            if 'anim' in t:
+                a.get_component_by_class(unreal.SkeletalMeshComponent).set_position(A.cuadro_buey(m) / 30., False)
+            elif 'sonido' in t:
+                a.get_component_by_class(unreal.AudioComponent).set_volume_multiplier(float(t.get('vol', 1.)) * (.12 + .88 * min(1.2, A.v / A.v0)))
 
     def terminar(self):
         self.estado, E['zoom'] = 'fin', 1.
@@ -198,8 +251,14 @@ def hacer(n, q):
     for s in lista(q.get('enciende')):
         for c in E['son'].get(s, []):
             c.fade_in(f)
+    if q.get('calla') or q.get('vuelve'):
+        juego_noche.callar(bool(q.get('calla')))
     for s in lista(q.get('suena')):
-        B.sonar(E['w'], s, float(q.get('volumen', 1.)))
+        d = q.get('desde')                          # de un lugar, con su distancia; si no, en la cabeza del jugador
+        if d:
+            B.sonar_en(E['w'], s, V(d[0] * 100, -d[1] * 100, d[2] * 100), float(q.get('volumen', 1.)), 1., 'Lejos')
+        else:
+            B.sonar(E['w'], s, float(q.get('volumen', 1.)))
     for clave, si in (('muestra', True), ('oculta', False)):
         for g in lista(q.get(clave)):
             E['vistos'][g] = si

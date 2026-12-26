@@ -7,7 +7,7 @@
 | ¿Se ve como la referencia? | `fotos.py X carpeta` y `comparar.py` | 2–4 min |
 | ¿Se nada, se toca fondo y se sale? | `probar.py X aguas` | 2–4 min |
 | ¿Se puede hacer el recorrido entero? | `probar.py X rutas` | lo que dure |
-| ¿Anda la linterna y su aviso? | `probar.py X linterna` | 1 min |
+| ¿Anda la luz de la mano (linterna o candil) y su aviso? | `probar.py X linterna` | 1 min |
 | ¿Lo que se detiene a mirar sigue de largo, o muestra la cara si lo alumbran? | `probar.py X revela` | 1–2 min |
 | ¿Cada paso suena cuando la vista baja, y con el sonido del piso que se pisa? | `probar.py X pasos` | 1 min |
 | ¿La cámara respira y pisa sin pasarse, no atraviesa paredes y al 0 % queda quieta? | `probar.py X camara` | 1 min |

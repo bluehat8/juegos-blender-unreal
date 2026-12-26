@@ -11,6 +11,7 @@ SKILL = AQUI if (AQUI / 'blender/formas.py').exists() else Path.home() / '.claud
 sys.path.insert(0, str(SKILL / 'blender'))
 sys.dont_write_bytecode = True
 import bpy
+import numpy as np
 import formas as F
 import pueblo as P
 import exportar
@@ -24,6 +25,8 @@ s['clima'] = 'terror'
 # La luna viene de adelante y de la derecha (dir es hacia dónde viaja la luz): aclara las fachadas de la izquierda y deja a las otras como recorte.
 s['clima_cambios'] = json.dumps(dict(sol=dict(lux=.50, temp=7200., dir=(-.55, -.50, -.67), ancho=2.)))
 P.CALAVERA = next(iter(sorted(f for f in (exportar.Juego().dir_importar / 'Escaneos').rglob('*calavera*') if f.suffix in ('.fbx', '.glb'))), None)       # lo que hay bajo el manto de la guía
+_e = exportar.Juego().dir_importar / 'Escaneos'
+P.BUEY, P.CABEZA = (next(iter(sorted(_e.rglob(n))), None) for n in ('buey_piel.fbx', 'cabeza_toro.fbx'))      # si están, reemplazan a los bueyes y a la calavera hechos acá
 P.CRANEO = next(iter(sorted((exportar.Juego().dir_importar / 'Escaneos').rglob('*skull*.glb'))), None)      # con un cráneo escaneado, los bueyes lo llevan a la vista
 P.recetas()
 F.receta('Barro', tipo='superficie', escaneo='Piedra', metros=1.8, color=(.26, .21, .16), relieve=1.6, macro=.4, mugre=.6, mojado=.35, charcos=.06, suave=80)
@@ -95,10 +98,20 @@ P.tapia('Tapia este', (12.4, 38.0), (eje(38) + 3.7 + 5.7, 38.0), 2.5)
 P.tapia('Cierre oeste', (-21.4, 38.0), (-21.4, 45.6), 2.7)
 P.tapia('Cierre este', (12.2, 45.6), (12.2, 38.0), 2.7)
 f = P.tapia('Portón', (4.2, -4.6), (-4.2, -4.6), 3.3, (2.7, .02, 3.0, 2.75))
+# Si la casona está en el recorrido, una hoja quedó abierta hacia adentro: por ahí se entra.
+ABRE = math.radians(80.) if 'Casona' in exportar.Juego().recorrido.get('lugar', {}) else 0.
+hoja = -f.d * math.cos(ABRE) - f.f * math.sin(ABRE)                     # de la bisagra (a 5,7 m) hacia la punta
+cara = f.f * math.cos(ABRE) - f.d * math.sin(ABRE)
+gira = lambda r, s, z: f(5.7, 0, z) + hoja * r + cara * s
 for i in range(12):
-    F.tabla('Hoja', f(2.7 + (i + .5) * .25, U(-.008, .008), .0), f(2.7 + (i + .5) * .25, U(-.008, .008), 2.66), .268, .05, 'Puerta parda', 'Tapias', arriba=f.f)
+    o, v = U(-.008, .008), U(-.008, .008)
+    if i < 6:
+        F.tabla('Hoja', f(2.7 + (i + .5) * .25, o, .0), f(2.7 + (i + .5) * .25, v, 2.66), .268, .05, 'Puerta parda', 'Tapias', arriba=f.f)
+    else:
+        F.tabla('Hoja', gira((11.5 - i) * .25, o, .0), gira((11.5 - i) * .25, v, 2.66), .268, .05, 'Puerta parda', 'Tapias', arriba=cara)
 for h in (.45, 1.4, 2.35):
-    F.tabla('Traba', f(2.72, .04, h), f(5.68, .04, h), .15, .045, 'Puerta parda', 'Tapias', arriba=f.f)
+    F.tabla('Traba', f(2.72, .04, h), f(4.18, .04, h), .15, .045, 'Puerta parda', 'Tapias', arriba=f.f)
+    F.tabla('Traba', gira(1.48, .04, h), gira(.02, .04, h), .15, .045, 'Puerta parda', 'Tapias', arriba=cara)
 F.tabla('Dintel', f(2.4, .29, 2.78), f(6.0, .29, 2.76), .24, .2, 'Viga', 'Tapias', arriba=f.f)
 
 # ---------------------------------------------------------------- la casa caída: el escondite
@@ -174,28 +187,42 @@ for v in range(3):
 
 # ---------------------------------------------------------------- la carreta: sale cuando uno se acerca a la esquina, llega al cruce y ahí se apaga
 Y = 41.4
-F.camino('Carreta', [(-17.5, Y, altura(-17.5, Y) + .05), (-12., Y - .1, .0), (-5.6, Y + .1, .0)], velocidad=.85, arranca='Cerca', espera=2., aparece=True, al_final='desaparece', funde=.35,
-         para=10.3, pausa=8., mira=85., revela='linterna', atrae=.8)              # se detiene, se calla y mira; al que la alumbra le muestra la cara
-P.carreta((-17.5, Y, altura(-17.5, Y) + .05), 0, 'Carreta')
+# El camino sigue el suelo de verdad: los bueyes lo pisan. «baches» y «andar» hacen lo demás (juego_carreta.py).
+piso = lambda x: sum(altura(x + d, Y + e) for d in (-.6, 0, .6, 2.4) for e in (-.6, .6)) / 8
+F.camino('Carreta', [(x, Y + .1 * math.sin(x * .8), piso(x)) for x in np.linspace(-17.5, -5.6, 14)], andar='carreta', velocidad=.80, arranca='Silencio', espera=2.6, aparece=True, al_final='desaparece', funde=.35,
+         para=10.3, pausa=13., mira=85., revela='linterna', atrae=.8)              # se detiene, se calla y mira; al que la alumbra le muestra la cara
+P.carreta((-17.5, Y + .1 * math.sin(-17.5 * .8), piso(-17.5)), 0, 'Carreta')
 # La luz va detrás de ella, a contraluz de quien mira: se ven las costillas, las ruedas y el bulto, no las caras.
 # Lejos y muy abierta: con un cono de 70° se le ve el borde y parece el faro de un camión.
-F.luz('Luz de la carreta', (-25.5, Y + .8, 3.4), 5200, 7000, 'SPOT', (-10., Y, .8), cono=150, radio=38., niebla=1.5, bulbo=30, recorre='Carreta')
+F.luz('Luz de la carreta', (-25.5, Y + .8, 3.4), 3000, 7000, 'SPOT', (-10., Y, .8), cono=150, radio=38., niebla=1.5, bulbo=30, recorre='Carreta')
 # Un relleno flojo del lado de quien mira, que viaja con ella: sin él, el pelaje y el cráneo quedan en pura silueta.
-F.luz('Relleno de la carreta', (-11.6, Y - 3., 1.7), 650, 5600, radio=9., niebla=0., bulbo=25, sin_sombra=True, recorre='Carreta')
+F.luz('Relleno de la carreta', (-11.6, Y - 3., 1.7), 80, 3400, radio=9., niebla=0., bulbo=25, sin_sombra=True, recorre='Carreta')
 F.volumen('SONIDO_A_Carreta', -18.5, -16.5, Y - 1, Y + 1, 0, 2, volumen=1., caida=42., recorre='Carreta')
 # «No dobla en las esquinas: se calla, y se la oye en la otra calle»: vuelve a sonar, sola, por la calle donde está el jugador.
-F.camino('Eco', [(0, -4., .5), (eje(12), 12., .5), (eje(24), 24., .5)], velocidad=.85, arranca='fin:Carreta', espera=6., aparece=True, al_final='desaparece', funde=3.)
+F.camino('Eco', [(0, -4., .0), (eje(12), 12., .0), (eje(24), 24., .0)], andar='carreta', velocidad=.80, arranca='fin:Carreta', espera=6., aparece=True, al_final='desaparece', funde=3.)
 F.volumen('SONIDO_A_Carreta', -1, 1, -5, -3, 0, 1, volumen=.8, caida=34., recorre='Eco')
-F.volumen('EVENTO_Cerca', -9, 5, 25, 37.5, -1, 4, apaga='A_Grillos', funde=.25, miedo=.35)              # lo primero que asusta es que los grillos se callan
-F.volumen('EVENTO_Calma', -9, 5, -4, 16, -1, 4, tras='fin:Eco', enciende='A_Grillos', funde=9.)
+# Primero ladran todos los perros del pueblo a la vez. Después, en el mismo instante, se callan ellos, los grillos y el viento. Eso es lo que asusta; la carreta viene en ese silencio.
+F.volumen('EVENTO_Cerca', -9, 5, 25, 37.5, -1, 4, suena='A_Perros', desde=[-34., 58., 2.], volumen=1.3, calla='noche', miedo=.35)
+F.volumen('EVENTO_Silencio', -30, 30, -10, 60, -5, 12, tras='Cerca', espera=4.55, apaga='A_Grillos, A_Tejas, A_Rezo', funde=.12)
+F.volumen('EVENTO_Calma', -9, 5, -4, 16, -1, 4, tras='fin:Eco', enciende='A_Grillos, A_Tejas', vuelve='noche', funde=9.)
 
 # ---------------------------------------------------------------- marcas, sonido y vistas
 F.vacio('INICIO', (.35, .6, altura(.35, .6)))
 q = caida(4.1, -1.6, VEREDA)
 for n, p in (('vela', vela(5.0, 1.0, VEREDA)), ('escondite', q), ('ventana', caida(1.8, -1.2, VEREDA)), ('esquina', Vector((eje(37.), 37., altura(eje(37.), 37.)))), ('otra_calle', Vector((-9., 42.6, altura(-9., 42.6)))), ('porton', Vector((0, -3.2, altura(0, -3.2))))):
     F.vacio('LUGAR_' + n, p)
-F.volumen('SONIDO_A_Grillos', -8, 8, -5, 34, 0, 6, volumen=.6, caida=14.)
-F.volumen('SONIDO_A_Viento', -21, 12, -5, 46, 2, 8, volumen=.35, caida=8.)
+F.volumen('SONIDO_A_Grillos', -8, 8, -5, 34, 0, 6, volumen=.38, caida=14.)
+F.volumen('SONIDO_A_Tejas', -9, 9, -4, 36, 2, 8, volumen=.75, caida=10.)
+# Un rosario adentro de una casa cerrada: se oye desde la calle; si uno se arrima a la puerta, se callan.
+F.volumen('SONIDO_A_Rezo', -7.4, -5.6, 12.6, 14.6, .4, 2., volumen=1., caida=15., calla=3.4)
+# La noche: cada voz desde su lugar, de vez en cuando (juego_noche.py).
+F.volumen('VOZ_Perro_cerca', 26, 48, 6, 50, 1, 3, suena='A_Perro', cada='14 38', volumen=1.)
+F.volumen('VOZ_Perro_lejos', -80, -45, -30, 40, 1, 3, suena='A_Perro', cada='26 70', volumen=1.)
+F.volumen('VOZ_Aullido', -60, -30, 75, 100, 1, 3, suena='A_Aullido', cada='70 150', volumen=1.)
+F.volumen('VOZ_Pocoyo', 17, 30, 14, 44, .3, 1.5, suena='A_Pocoyo', cada='18 46', volumen=.8, cerca=12.)
+F.volumen('VOZ_Perrozompopo', -4.6, 4.2, 1, 33, 2.5, 3., suena='A_Perrozompopo', cada='20 55', volumen=.55, sigue=True, alcance='Suelto')
+F.volumen('VOZ_Techo', 4.6, 6.4, 3, 32, 3.7, 4.2, suena='A_Techo', cada='40 85', volumen=1., sigue=True, atras=True, veces=4, alcance='Suelto')
+F.volumen('VOZ_Campana', -60, -40, -70, -50, 14, 16, suena='A_Campana', cada='55 120', volumen=1., veces=1)
 F.volumen('SONIDO_A_Dron', -21, 12, 30, 46, 0, 5, volumen=.45, caida=16.)
 F.camara('inicio', (.35, .6, 1.62), (eje(26) + .3, 26., 1.75), 62)
 F.camara('vela', (eje(8) - .4, 6.2, 1.62), vela(5.5, .5, .8), 60)

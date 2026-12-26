@@ -9,10 +9,10 @@ import unreal as U
 import juego_base as B
 import juego_camara as CAM
 import juego_eventos as EV
-import juego_linterna as F
 import juego_nado as N
 import juego_pasos as PS
 
+F = B.luz_de_mano()             # la linterna o el candil, según juego.json
 G, V = U.GameplayStatics, U.Vector
 J = json.load(open(JUEGO_JSON, encoding='utf-8'))
 SAL = open(REGISTRO, 'w', encoding='utf-8')
@@ -151,7 +151,9 @@ def rutas():
     for n, R in J.get('rutas', {}).items():
         q = R[0]
         z = q[2] if len(q) > 2 else 0.
-        yield from llevar(q[0], q[1], z + 1., lambda: B.rayo(w, c, V(q[0] * 100, -q[1] * 100, z * 100 + 80), V(q[0] * 100, -q[1] * 100, z * 100 - 200)))
+        if not (yield from llevar(q[0], q[1], z + 1., lambda: B.rayo(w, c, V(q[0] * 100, -q[1] * 100, z * 100 + 80), V(q[0] * 100, -q[1] * 100, z * 100 - 200)))):
+            di(ruta=n, bien=False, nota='no hay piso donde empieza: ¿se cargó esa escena?')
+            continue
         m.set_movement_mode(U.MovementMode.MOVE_FALLING)
         yield from espera(1.5)
         tt = largo = 0.
@@ -175,12 +177,12 @@ def rutas():
                 s = math.dist(a, b)
                 largo += s
                 quieto = quieto + k if s < .002 else 0.
-                if quieto > 5.:
+                if quieto > 5. or c.get_velocity().z < -1500.:         # a más de 15 m/s no baja una escalera: se cayó del mundo
                     break
             tt += t
-            if quieto > 5. or t >= 90.:
+            if quieto > 5. or t >= 90. or c.get_velocity().z < -1500.:
                 a = pos()
-                di(ruta=n, bien=False, trabado_en=[round(v, 2) for v in a], iba_a=q, modo=N.E['modo'])
+                di(ruta=n, bien=False, trabado_en=[round(v, 2) for v in a], cayo=c.get_velocity().z < -1500., iba_a=q, modo=N.E['modo'])
                 ok = False
                 break
         if ok:
@@ -192,14 +194,14 @@ def linterna():
     if F.E['on']:           # otra prueba puede haberla dejado prendida
         yield from espera(.2, F=1.)
         yield from espera(.8, F=0.)
-    yield from espera(.8, F=1.)
+    yield from espera(1.4, F=1.)    # el candil tarda lo que el fósforo
     di(linterna='prende', bien=bool(F.E['on']) and F.E['fuerza'] > .9, lumenes=round(F.LUMENES * F.E['fuerza']))
     yield from espera(.2, F=0.)
     yield from espera(.8, F=1.)
-    yield from espera(.2, F=0.)
+    yield from espera(.4, F=0.)
     di(linterna='apaga', bien=not F.E['on'] and F.E['fuerza'] < .1)
     a = B.del_mapa(w).get('aviso')
-    if a:
+    if a and B.DATOS.get('luz') != 'candil':     # el cartel habla de la linterna
         b = a['caja']
         x, y, z = (b[0] + b[1]) / 2, (b[2] + b[3]) / 2, (b[4] + b[5]) / 2
         t = 0.
@@ -240,6 +242,19 @@ def zonas(L):
         di(evento=n, bien=n in EV.E['hechos'], tardo_s=round(t, 1), nota='' if n in EV.E['hechos'] else 'espera a «%s»' % q['tras'] if q.get('tras') else '')
 
 
+def encogidos(a):
+    """Animales que, animados, ocupan mucho menos que su malla: están, suenan y andan, pero no se ven."""
+    r = []
+    for o in a:
+        k = o.get_component_by_class(U.SkeletalMeshComponent)
+        if k:
+            H = [k.get_socket_location(k.get_bone_name(i)) for i in range(k.get_num_bones())]
+            m = max(max(getattr(p, e) for p in H) - min(getattr(p, e) for p in H) for e in 'xyz')
+            if m < .5 * max(o.get_actor_bounds(False)[1].to_tuple()):
+                r.append('%s mide %.0f cm' % (o.get_name(), m))
+    return r
+
+
 def eventos():
     """Entra a cada zona, mira si se disparó, y sigue a cada cosa que recorre un camino: que ande a su velocidad, que suene y que termine como se pidió."""
     yield from espera(1.5)
@@ -261,7 +276,8 @@ def eventos():
         v = (k.s - s0) / 100 / max(t + .2, .1)
         a = [p[0] for p in k.piezas.values()]
         son = [q for q in (o.get_component_by_class(U.AudioComponent) for o in a) if q]
-        di(camino=n, bien=bool(a) and v > .05 and (not son or any(q.is_playing() for q in son)), piezas=len(a), metros=round(k.largo / 100, 1), velocidad=round(v, 2), sonidos=len(son), suena=any(q.is_playing() for q in son))
+        chicos = encogidos(a)
+        di(camino=n, bien=bool(a) and not chicos and v > .05 and (not son or any(q.is_playing() for q in son)), piezas=len(a), metros=round(k.largo / 100, 1), velocidad=round(v, 2), sonidos=len(son), suena=any(q.is_playing() for q in son), **(dict(encogidos=chicos) if chicos else {}))
         k.s = k.largo - 5.
         yield from espera(4.)
         ocultas = sum(bool(o.get_editor_property('hidden')) for o in a)
@@ -278,7 +294,13 @@ def revela():
             continue
         L = [V(p[0] * 100, -p[1] * 100, p[2] * 100 + 100) for d in D for p in d.get('lugares', {}).values()]
         alto = k.en(float(k.q['para']) * 100)
-        L = sorted((p for p in L if 200 < (p - alto).length() < 1500 and not B.rayo(w, c, p + V(0, 0, 60), alto + V(0, 0, 240))), key=lambda p: (p - alto).length())
+        # Con un candil hay que estar cerca: además de los lugares, se prueba en un círculo alrededor.
+        for g in range(0, 360, 15):
+            p = alto + V(math.cos(math.radians(g)), math.sin(math.radians(g)), 0.) * .8 * min(F.ALCANCE[0], 1500.)
+            h = B.rayo(w, c, p + V(0, 0, 220), p - V(0, 0, 200))
+            if h and h[1].z > .8:
+                L.append(h[0] + V(0, 0, 100))
+        L = sorted((p for p in L if 200 < (p - alto).length() < min(1500., F.ALCANCE[0] - 60.) and not B.rayo(w, c, p + V(0, 0, 60), alto + V(0, 0, 240))), key=lambda p: (p - alto).length())
         # El cuello gira hasta «mira» para cada lado: hace falta un lugar delante, y si hay uno detrás se prueba que desde ahí no muestre nada.
         gira = lambda p: abs((math.degrees(math.atan2(p.y - alto.y, p.x - alto.x)) - k.rumbo(float(k.q['para']) * 100) + 180) % 360 - 180)
         tope = float(k.q.get('mira', 80.))

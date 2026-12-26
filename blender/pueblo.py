@@ -5,14 +5,18 @@ Todo sale con irregularidades: muros que ondulan, techos vencidos, tablas dispar
 6 cm o más, porque la ondulación se traga lo que asoma poco.
 """
 import math
+from pathlib import Path
 import bpy
 import numpy as np
 import exportar
 import formas as F
+import cuadrupedo as C
 from mathutils import Matrix, Vector, noise
 
 U, R = F.U, F.R
 CALAVERA, CALAVERA_GIRO = None, 0       # calavera humana (.glb o .fbx, se prepara como «Calavera») y cuánto girarla para que mire a +X; sin ella, bajo la capucha no hay nada
+BUEY, BUEYES = None, ('BueyNegro', 'BueyOvero')      # un buey de una sola pieza (.fbx, con sus medidas en un .json al lado) y sus dos pelajes preparados; reemplaza al hecho acá
+CABEZA, CABEZA_ESCALA = None, .46     # otra cabeza para la guía, entera (.fbx, mira a +X, con la base del cuello en el origen; textura preparada como «CabezaToro»), en lugar de la calavera
 CRANEO = None                         # ruta de un cráneo de vaca .glb (con la escena se prepara como «Craneo»); sin él, la cabeza se modela con piel
 Z0, G, VEREDA = -.10, .55, .17        # arranque de los muros, grueso, alto de la vereda (17 cm: se sube caminando)
 
@@ -64,6 +68,8 @@ def recetas():
         F.receta('Cuero overo', tipo='superficie', escaneo='CueroOvero', metros=1., relieve=1.5, macro=0., mugre=.35, suave=180)
     else:
         F.receta('Cuero overo', **{**cuero, 'color': (.60, .54, .44), 'descascarado': .42, 'debajo': (.12, .095, .08)})      # las manchas del overo
+    for n, k, c in (('Buey negro', BUEYES[0], (.107, .095, .088)), ('Buey overo', BUEYES[1], (.25, .213, .178))):       # de noche, un pelaje con su color de día se ve blanco
+        F.receta(n, tipo='superficie', escaneo=k, color=c, metros=1., relieve=1.5, macro=0., mugre=.2, suave=180)
     F.receta('Craneo', tipo='superficie', escaneo='Craneo', metros=1., relieve=1.3, macro=0., mugre=.25, suave=180)
     F.receta('Hueso', tipo='superficie', escaneo='Marfil', metros=.30, color=(.52, .47, .38), contraste=1.5, relieve=1.6, rugosidad=.15, macro=0., mugre=.6, grietas=.8, suave=180)
     F.receta('Cuerno', tipo='superficie', escaneo='Marfil', metros=.30, color=(.40, .35, .26), contraste=1.5, relieve=1.6, rugosidad=.1, macro=0., mugre=.8, grietas=.8, suave=80)
@@ -72,6 +78,7 @@ def recetas():
     F.receta('Tabla de carreta', tipo='superficie', escaneo='Madera', metros=1.4, color=(.15, .12, .09), variacion=.3, macro=0., mugre=.6, grietas=.5)
     F.receta('Palo de carreta', tipo='superficie', escaneo='Madera', metros=1.6, color=(.18, .15, .12), variacion=.3, macro=0., mugre=.6, grietas=.5)
     F.receta('Nada', tipo='superficie', color=(.004, .004, .004), rugosidad=1., suave=180)                       # el hueco de la capucha: no devuelve luz
+    F.receta('Cabeza de toro', tipo='superficie', escaneo='CabezaToro', metros=1., relieve=1.6, macro=0., mugre=.2, suave=180)
     F.receta('Calavera', tipo='superficie', escaneo='Calavera', metros=1., color=(.43, .36, .26), contraste=1.5, relieve=1.4, rugosidad=.62, macro=0., mugre=.2, suave=180)
     F.receta('Cuerno viejo', tipo='superficie', escaneo='Marfil', metros=.22, color=(.20, .16, .12), contraste=1.7, relieve=2.6, rugosidad=.2, macro=0., mugre=.7, grietas=.8, suave=60)
     F.receta('Manto', tipo='tela', color=(.022, .021, .020), rugosidad=.95, pelusa=.12, suave=80)      # con pelusa, alumbrada de frente se vuelve gris
@@ -256,6 +263,15 @@ def _piel(nombre, partes, mat, voxel=.009, alisa=5, hoyos=(), arruga=.0045):
     return o
 
 
+def _liviana(o, parte):
+    o.modifiers.new('Aligerar', 'DECIMATE').ratio = parte
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    o.modifiers.clear()
+    o.data = me
+    return o
+
+
 def _uv(o, f):
     """UV propia de una pieza: f(punto, lado) → (u, v). «lado» es el signo de Y de la cara entera, para que la costura quede en la panza y no estire nada."""
     me = o.data
@@ -338,13 +354,48 @@ def _oreja(k, mat, z):
     return F.malla('oreja', V, [(i * 5 + j, i * 5 + j + 1, i * 5 + j + 6, i * 5 + j + 5) for i in range(6) for j in range(4)], mat, z)
 
 
-def buey(nombre, fase, claro=False, **q):
-    """Buey en los huesos, parado en (0, 0) mirando a +X. Las patas van sueltas, con el origen en la articulación: se balancean al andar.
+def _traer(f, clave, mat):
+    """La malla de un modelo descargado o generado, lista para usar: una sola copia, UV del juego y el material de acá."""
+    if clave not in bpy.data.meshes:
+        antes = set(bpy.data.objects)
+        (bpy.ops.import_scene.gltf if str(f).endswith('.glb') else bpy.ops.import_scene.fbx)(filepath=str(f))
+        N = [o for o in bpy.data.objects if o not in antes]
+        bpy.context.view_layer.update()
+        o = next(o for o in N if o.type == 'MESH')
+        me = o.data.copy()
+        me.name = clave
+        me.transform(o.matrix_world)
+        me.uv_layers[0].name = 'UVMetros'
+        for p in me.polygons:
+            p.use_smooth = True
+        for o in N:
+            bpy.data.objects.remove(o)
+    me = bpy.data.meshes[clave].copy()
+    me.materials.clear()
+    me.materials.append(bpy.data.materials.get(mat) or bpy.data.materials.new(mat))
+    return me
+
+
+def buey_entero(nombre, fase, claro, renguea, **q):
+    M = C.leer(Path(BUEY).with_suffix('.json'))
+    me = _traer(BUEY, 'BueyEntero', 'Buey overo' if claro else 'Buey negro')
+    me.transform(Matrix.Scale(M['escala'], 4))
+    o = F.poner(bpy.data.objects.new(nombre + ' piel', me), 'Carreta')
+    bpy.context.view_layer.update()
+    C.usar(M)
+    e = C.armar(nombre, [(o, 'solo')], fase, renguea, 'Carreta', **q)
+    C.usar()
+    return [e]
+
+
+def buey(nombre, fase, claro=False, renguea=0., **q):
+    """Buey en los huesos, parado en (0, 0) mirando a +X, con esqueleto y andar propios (ver cuadrupedo.py). fase: cuánto va adelantado al otro; renguea: 0 a 1.
     Es una sola piel sobre los huesos; pegar tubos sin fundirlos se ve de cartón apenas le da la luz."""
+    if BUEY:
+        return buey_entero(nombre, fase, claro, renguea, **q)
     m, z, L0 = 'Cuero overo' if claro else 'Cuero negro', 'Carreta', []
     entero, u0 = claro and hay('CueroOvero'), U(0, 1)
     manto = _bordes('CueroOvero') if entero else None
-    q = dict(q, modelo=True)
     T = [(-1.07, 1.19, .06, .09), (-.96, 1.20, .14, .14), (-.80, 1.19, .17, .16), (-.60, 1.17, .125, .155), (-.42, 1.13, .135, .175), (-.20, 1.12, .185, .215), (.05, 1.10, .205, .24),
          (.30, 1.11, .19, .245), (.50, 1.14, .145, .225), (.66, 1.17, .105, .185), (.80, 1.19, .082, .16), (.95, 1.21, .07, .13), (1.08, 1.24, .068, .10)]
 
@@ -398,7 +449,7 @@ def buey(nombre, fase, claro=False, **q):
     _uv(P[0], tronco)
     TC = None
     if CRANEO:
-        TC, j = _calavera(nombre, m, z, L0, q)
+        TC, j = _calavera(nombre, m, z, L0, dict(q, modelo=True))
         P.append(j)
     for k in (-1, 1):
         b = TC @ Vector((-.195, k * .045, .165)) if TC else Vector((1.08, k * .055, 1.335))
@@ -409,7 +460,16 @@ def buey(nombre, fase, claro=False, **q):
         P.append(_uv(_oreja(k, m, z), (lambda p, s: (.17 + .1 * abs(p.y), .25 + .3 * (p.x - 1.))) if entero else (lambda p, s: (abs(p.y), p.x))))
     P += [_uv(F.tubo('b', [(-1.06, 0, 1.25), (-1.13, .01, 1.10), (-1.135, -.015, .80), (-1.15, .01, .58)], [.026, .018, .013, .011], m, z, 10, .1), lambda p, s: pata(p, s, -1.13)),
           _uv(F.tubo('b', [(-1.15, .01, .60), (-1.155, .015, .52), (-1.15, 0, .43), (-1.155, .005, .35)], [.012, .026, .020, .003], 'Cuero negro', z, 10, .5), lambda p, s: (abs(p.y), p.z))]
-    L = L0 + [F.unir(nombre, P, (0, 0, 1.1), **q)]
+    bpy.context.view_layer.update()
+    P[0] = _liviana(P[0], .42)
+    PE = [(P[0], C.pesos_cuerpo)]
+    for o in L0:
+        o.data = o.data.copy()                                          # el cráneo se comparte entre los dos: cada uno necesita el suyo
+        PE.append((o, 'cabeza'))
+    for o in P[1:-2]:
+        r = o.name.split('.')[0]
+        PE.append((o, 'quijada' if r == 'j' else 'oreja_' + ('i' if sum(v.co.y for v in o.data.vertices) > 0 else 'd') if r == 'oreja' else 'cabeza'))
+    PE += [(o, C.pesos_cola) for o in P[-2:]]
     ade = [(.52, 1.13, .02), (.53, 1.08, .055), (.50, .94, .066), (.455, .79, .050), (.49, .63, .037), (.50, .49, .043), (.498, .40, .026), (.50, .22, .024), (.505, .145, .033), (.535, .075, .029)]
     atr = [(-.84, 1.23, .03), (-.82, 1.15, .085), (-.77, .99, .090), (-.72, .85, .062), (-.79, .69, .041), (-.885, .555, .037), (-.875, .46, .027), (-.86, .24, .024), (-.855, .145, .033), (-.825, .075, .029)]
     for i, (S, x, k, d) in enumerate(((ade, .44, 1, 0.), (ade, .44, -1, .5), (atr, -.80, 1, .5), (atr, -.80, -1, 0.))):
@@ -423,8 +483,9 @@ def buey(nombre, fase, claro=False, **q):
         u = S[-1][0]
         for s in (-1, 1):                                               # pezuña partida
             c.append(_metros(_anillos('p', [(u - .004, .088, .019, .026), (u + .006, .05, .024, .036), (u + .016, .0, .027, .048)], 'Casco', z, y * .96 + s * .023, 14)))
-        L.append(F.unir('%s pata %d' % (nombre, i), c, (x, y, 1.02), paso=[15., (d + fase) % 1., 1.25], **q))
-    return L
+        bpy.context.view_layer.update()
+        PE += [(c[0], C.pesos_pata(i))] + [(o, 'casco%d' % i) for o in c[1:]]
+    return [C.armar(nombre, PE, fase, renguea, z, **q)]
 
 
 CUERNO = ((-.005, .052, .195), (-.022, .096, .250), (-.045, .150, .262), (-.060, .197, .222), (-.048, .218, .155), (-.010, .214, .092), (.034, .204, .072), (.072, .196, .092), (.090, .196, .138))
@@ -453,6 +514,10 @@ def cuerno_torcido(k, z='Carreta', puntos=CUERNO, grueso=.031, n=220, lados=26):
 
 def cabeza_guia(cuernos=True, alto=.235, z='Carreta', **q):
     """Lo que hay bajo la capucha, con el origen en el cuello y mirando a +X. None si no hay una calavera preparada."""
+    if CABEZA:
+        me = _traer(CABEZA, 'CabezaEntera', 'Cabeza de toro')
+        me.transform(Matrix.Translation((-.02, 0, -.05)) @ Matrix.Scale(CABEZA_ESCALA, 4))     # el cuello se hunde en el manto
+        return F.unir('Guía cabeza', [F.poner(bpy.data.objects.new('cabeza', me), z)], (0, 0, 0), modelo=True, gesto='cabeza', **q)
     if not CALAVERA or not hay('Calavera'):
         return None
     antes, f = set(bpy.data.objects), str(CALAVERA)
@@ -500,9 +565,20 @@ def guia(cuernos=True, z='Carreta', alto=1.70, cabezon=1.18, **q):
     X = [e, F.tubo('hombros', [(0, 0, -.52), (0, 0, -.22), (0, 0, -.13), (0, 0, -.07), (0, 0, -.02)], [.27, .25, .21, .13, .075], 'Manto', z, 24)]
     for v in X[1].data.vertices:
         v.co.x *= .68
-    X += [cuerno_torcido(k, z, n=16, lados=8) for k in (-1, 1)] if cuernos else []
+    tela = {}
+    if CABEZA:                                                          # la tela cae sobre la cabeza de verdad, sin el hocico: se adivinan los cuernos y las orejas
+        me = _traer(CABEZA, 'CabezaEntera', 'Manto')
+        me.transform(Matrix.Translation((-.02, 0, -.05)) @ Matrix.Scale(CABEZA_ESCALA, 4))
+        x = F.poner(bpy.data.objects.new('bulto', me), z)
+        _liviana(x, 1600 / len(me.polygons))
+        for v in x.data.vertices:
+            v.co.x = min(v.co.x, .13)
+        bpy.data.objects.remove(X[0])
+        X, tela = [x, X[1]], dict(alto=.66 * CABEZA_ESCALA - .02, valle=.36 * CABEZA_ESCALA, frente=.17, largo=(1.10, 1.45))
+    elif cuernos:
+        X += [cuerno_torcido(k, z, n=16, lados=8) for k in (-1, 1)]
     bpy.context.view_layer.update()
-    v = F.velo('Guía manto', 'Manto', 'Nada', z, X, gesto='capucha', **q)
+    v = F.velo('Guía manto', 'Manto', 'Nada', z, X, gesto='capucha', **tela, **q)
     for o in X:
         bpy.data.objects.remove(o)
     L = [c, v] + [o for o in (cabeza_guia(cuernos, z=z, **q),) if o]
@@ -512,29 +588,42 @@ def guia(cuernos=True, z='Carreta', alto=1.70, cabezon=1.18, **q):
     return L
 
 
+def cadena(p, eslabones, zona='Carreta', **q):
+    """Cadena que cuelga de p: eslabones alternados, cada uno un anillo ovalado de fierro."""
+    p, L = Vector(p), []
+    for i in range(eslabones):
+        c, a = p - Vector((0, 0, .030 + i * .047)), Vector((1, 0, 0)) if i % 2 else Vector((0, 1, 0))
+        L.append(F.tubo('e', [c + a * (.015 * math.cos(g)) + Vector((0, 0, .030 * math.sin(g))) for g in (2 * math.pi * k / 12 for k in range(13))], [.0052] * 13, 'Llanta', zona, 7))
+    return F.unir('Cadena', L, p, **q)
+
+
 def carreta(p, rumbo, camino, con_guia=True, cuernos=True):
     """Carreta de ruedas macizas con dos bueyes. p: el punto del suelo bajo el eje; rumbo en grados desde +X. Todo recorre el CAMINO_ de ese nombre."""
     q, z = dict(recorre=camino), 'Carreta'
     M = 'Palo de carreta'
+    ANCHO, XB, YB = (.40, 2.28, .60) if BUEY else (.33, 2.45, .52)      # los cuernos de uno no tocan los del otro, y la nuca queda bajo el yugo
     P = [F.tabla('c', (-1.05, y, .88), (1.10, y, .88 + U(-.01, .01)), .20, .04, 'Tabla de carreta', z, alabeo=.012) for y in (-.42, -.21, 0, .21, .42)]
     P += [F.tronco('c', (-1.15, y, .82), (1.25, y, .82), .05, .05, M, z, .01) for y in (-.40, .40)]
-    P += [F.tronco('c', (1.05, 0, .84), (3.55, 0, 1.30), .06, .05, M, z, .02), F.tronco('c', (0, -.86, .62), (0, .86, .62), .055, .055, M, z, .0), F.tronco('c', (3.42, -.95, 1.39), (3.42, .95, 1.39), .07, .06, M, z, .02)]
+    P += [F.tronco('c', (1.05, 0, .84), (3.55, 0, 1.30), .06, .05, M, z, .02), F.tronco('c', (0, -.86, .62), (0, .86, .62), .055, .055, M, z, .0), F.tronco('c', (3.42, -.62 - ANCHO, 1.39), (3.42, .62 + ANCHO, 1.39), .07, .06, M, z, .02)]
     for y in (-.50, .50):                                               # estacas y barandas
         P += [F.tronco('c', (x, y, .84), (x + U(-.03, .03), y * 1.12, 1.62 + U(-.12, .08)), .026, .020, M, z, .02) for x in (-.95, -.45, .05, .55, 1.02)]
         P += [F.tabla('c', (-1.02, y * 1.06, h), (1.08, y * 1.06, h + U(-.02, .02)), .10, .025, 'Tabla de carreta', z, arriba=(0, 1, 0), alabeo=.012) for h in (1.12, 1.42)]
-    P.append(F.tubo('c', [(-.98, .05, 1.0), (-.72, .02, 1.12), (-.25, -.04, 1.06), (.02, 0, 1.13), (.22, .03, 1.02)], [.10, .24, .22, .27, .08], 'Manto', z, 22, .35))      # un bulto tapado: no se dice qué es
-    L = [F.unir('Carreta caja', P, (0, 0, .62), **q)]
+    bulto = F.tubo('c', [(-.98, .05, 1.0), (-.72, .02, 1.12), (-.25, -.04, 1.06), (.02, 0, 1.13), (.22, .03, 1.02)], [.10, .24, .22, .27, .08], 'Manto', z, 22, .35)      # un bulto tapado: no se dice qué es
+    # Lo que va suelto llega tarde al golpe: es lo que hace creer que la carreta pesa. floja: ciclos por segundo y dónde se apoya (x, z). cuelga: ciclos y de dónde (x, y, z).
+    L = [F.unir('Carreta caja', P, (0, 0, .62), **q), F.unir('Carreta bulto', [bulto], (-.45, 0, .92), floja=[1.7, -.45, .92], **q)]
+    for x, y, n in ((-1.10, .34, 17), (-1.12, -.22, 15), (-.30, -.50, 11), (.62, .47, 9)):
+        L.append(cadena((x, y, .80), n, z, cuelga=[.55 / math.sqrt(n * .047), x, y, .80], **q))
     for y in (-.68, .68):                                               # tres tablones y dos travesaños, como las de verdad: nunca del todo redondas
         w = [F.tubo('r', [(0, y - .045, .62), (0, y + .045, .62)], [.60, .60], 'Tabla de carreta', z, 30, .012), F.tubo('r', [(0, y - .035, .62), (0, y + .035, .62)], [.625, .625], 'Llanta', z, 30, .008), F.tubo('r', [(0, y - .13, .62), (0, y + .13, .62)], [.10, .09], M, z, 12, .05)]
         w += [F.tabla('r', (x, y + math.copysign(.06, y), .12), (x, y + math.copysign(.06, y), 1.12), .11, .035, M, z, arriba=(0, 1, 0)) for x in (-.24, .24)]
         L.append(F.unir('Carreta rueda', w, (0, y, .62), rueda=.62, **q))
-    for y, f in ((-.52, 0.), (.52, .37)):
-        for o in buey('Buey overo' if y > 0 else 'Buey negro', f, y > 0, **q):
-            o.location += Vector((2.45, y, 0))
+    for y, f in ((-YB, 0.), (YB, .37)):
+        for o in buey('Buey overo' if y > 0 else 'Buey negro', f, y > 0, 0. if y > 0 else 1., **q):
+            o.location += Vector((XB, y, 0))
             L.append(o)
     if con_guia:
         # Tres piezas: el cuerpo, el manto de la cabeza (gira y cae) y lo que hay abajo, que solo se muestra en la revelación (ver CAMINO_, «revela»).
-        for o in guia(cuernos, z, **q):
+        for o in guia(cuernos, z, floja=[.62, .55, .90], **q):
             o.location += Vector((.55, 0, .90))
             L.append(o)
     a = math.radians(rumbo)

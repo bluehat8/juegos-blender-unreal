@@ -20,7 +20,7 @@ Todo esto salió de hacer un juego entero: qué funcionó, qué hubo que rehacer
 | Etapa | Qué | Leer |
 |---|---|---|
 | 1 | Referencias, historia y plano con medidas | [metodo.md](references/metodo.md) |
-| 2 | Proyecto nuevo: `scripts/nuevo_proyecto.py`, `texturas_base.py`, `sonidos_base.py` | [unreal.md](references/unreal.md) |
+| 2 | Proyecto nuevo: `scripts/nuevo_proyecto.py`, `texturas_base.py`, `sonidos_base.py`; para un pueblo de noche, `sonidos_pueblo.py` | [unreal.md](references/unreal.md) |
 | 3 | La escena en Blender, copiando un ejemplo de `ejemplos/`. Piezas sueltas en `blender/formas.py`; casas de adobe completas, tapias y carreta en `blender/pueblo.py` | [unreal.md](references/unreal.md), sección 2 |
 | 4 | Que no se vea acartonada | [realismo.md](references/realismo.md) |
 | 5 | Exportar, importar, caminar, fotografiar | abajo |
@@ -60,6 +60,8 @@ Cada script explica sus opciones en las primeras líneas. Leelas antes de escrib
 - **Se mira en el juego, no en Blender.** La luz de Unreal es otra. Ninguna escena está lista sin captura del juego real mirada con atención.
 - **Se camina antes de decir que se llega.** Las pruebas que mueven al jugador por el aire no ven el mueble que tapa la puerta.
 - **Se cambia de a poco.** Tres defectos por vuelta. Reimportar solo lo que cambió (`importar:Nombre:materiales`) lleva segundos.
+- **Una prueba que pasa no reemplaza a una foto.** Los bueyes «andaban y sonaban» midiendo dos centímetros. Antes de avisar que algo está listo, una foto de eso mismo en el juego.
+- **La gráfica es de la persona.** Lo que necesite Unreal, en una sola tanda corta. Video, solo si lo pide: tarda minutos.
 - **Un programa pesado a la vez, y cerrarlo al terminar.** Unreal abierto calienta la PC. Si ya estaba abierto, es de la persona: no tocarlo.
 
 ## Límites

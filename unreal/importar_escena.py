@@ -1,5 +1,5 @@
 """Arma un mapa con lo que dejó blender/exportar.py: Escenas/<Escena>.fbx (mallas) y .json (materiales, luces, aguas, sonidos, cámaras).
-Lo llama scripts/sesion.py, que pone ESCENA, PASOS (texturas, mallas, materiales, mapa o todo), REGISTRO y JUEGO_JSON.
+Lo llama scripts/sesion.py, que pone ESCENA, PASOS (texturas, mallas, materiales, huesos, mapa o todo; «huesos» solo, para no reimportar todas las mallas por un animal), REGISTRO y JUEGO_JSON.
 """
 import glob
 import importlib
@@ -18,6 +18,11 @@ D = json.load(open('%s/Escenas/%s.json' % (L.J['importar'], ESCENA), encoding='u
 PASOS = {'texturas', 'mallas', 'materiales', 'mapa'} if PASOS == 'todo' else set(PASOS.split('+'))
 MALLAS, MD = L.G['C'] + '/Mallas/' + ESCENA, 'Mallas/' + ESCENA
 SIN_NANITE = ('agua', 'vidrio', 'velo')
+
+
+def huesos():
+    for q in D.get('esqueletos', []):
+        L.esqueleto('%s/Escenas/%s_%s.fbx' % (L.J['importar'], ESCENA, q['nombre']), MALLAS, q, ESCENA + '/')
 
 
 def nombre_real(k):
@@ -48,7 +53,7 @@ def materiales():
     L.leer_medias()
     n = 0
     for k, r in D['materiales'].items():
-        n += L.material(k, r) is not None
+        n += L.material(k, r, ESCENA) is not None
     L.log('materiales', n, 'de', len(D['materiales']))
     # Cada ranura de la malla lleva el nombre del material de Blender.
     for k, q in D['mallas'].items():
@@ -61,12 +66,32 @@ def materiales():
             r = str(s.get_editor_property('imported_material_slot_name'))
             if D['materiales'].get(r, {}).get('tipo') == 'hoja':
                 SM.enable_section_collision(a, False, 0, i)      # las hojas no frenan; el tronco sí
-            m = L.cargar('Materiales/MI_' + (r if r in D['materiales'] else q['materiales'][min(i, len(q['materiales']) - 1)]))
+            m = L.cargar('Materiales/' + ESCENA + '/MI_' + (r if r in D['materiales'] else q['materiales'][min(i, len(q['materiales']) - 1)]))
             if m:
                 a.set_material(i, m)
             else:
                 L.log('SIN MATERIAL', k, r)
         L.EAL.save_loaded_asset(a, False)
+
+
+def con_huesos(q):
+    """Un animal con esqueleto. Queda en el primer cuadro: lo mueve juego_eventos.py según lo que avanza."""
+    n = ESCENA + '_' + q['nombre']
+    m, a = (L.EAL.load_asset(MALLAS + '/' + n + s) if L.EAL.does_asset_exist(MALLAS + '/' + n + s) else None for s in ('', '_Anim'))
+    if not m or not a:
+        raise RuntimeError('falta el esqueleto %s (corré el paso «mallas»)' % n)
+    b = L.eas().spawn_actor_from_object(m, L.P(*q['pos']))
+    w, x, y, z = q['giro']
+    b.set_actor_rotation(U.Quat(-x, y, -z, w).rotator(), False)
+    b.set_actor_label(q['nombre'])
+    b.set_folder_path('Piezas')
+    b.set_editor_property('tags', q['etiquetas'])
+    c = b.skeletal_mesh_component
+    c.set_animation_mode(U.AnimationMode.ANIMATION_SINGLE_NODE)
+    d = c.get_editor_property('animation_data')
+    L.poner(d, anim_to_play=a, saved_looping=False, saved_playing=False, saved_position=0.)
+    c.set_editor_property('animation_data', d)
+    c.set_collision_profile_name('NoCollision')
 
 
 def colocar(k, q, p=None):
@@ -116,8 +141,8 @@ def datos():
     """Lo que el juego necesita saber de este mapa queda en Content/Python/juego_datos.json."""
     f = os.path.join(os.path.dirname(L.J['proyecto']), 'Content', 'Python', 'juego_datos.json')
     q = json.load(open(f, encoding='utf-8'))
-    q.update(contenido=L.G['C'], paso=L.J['paso'], apuro=L.J['apuro'], camara=L.J.get('camara', 1.), mano=L.J.get('mano', 1.), pasos=L.J.get('pasos', 1.))
-    q.setdefault('mapas', {})[ESCENA] = dict(niebla=NIEBLA, zonas=D.get('nieblas', []), aviso=D.get('aviso'), eventos=D.get('eventos', {}), caminos=D.get('caminos', {}),
+    q.update(contenido=L.G['C'], paso=L.J['paso'], apuro=L.J['apuro'], luz=L.J.get('luz', 'linterna'), camara=L.J.get('camara', 1.), mano=L.J.get('mano', 1.), pasos=L.J.get('pasos', 1.))
+    q.setdefault('mapas', {})[ESCENA] = dict(niebla=NIEBLA, zonas=D.get('nieblas', []), aviso=D.get('aviso'), eventos=D.get('eventos', {}), caminos=D.get('caminos', {}), voces=D.get('voces', []),
                                              pisos={k: v['pisa'] for k, v in D['materiales'].items() if v.get('pisa')})
     json.dump(q, open(f, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
 
@@ -141,6 +166,8 @@ def mapa():
         else:
             for p in P:
                 colocar(k, D['mallas'][k], p)
+    for q in D.get('esqueletos', []):
+        con_huesos(q)
     for q in D['luces']:
         L.luz(q)
     NIEBLA = L.clima(D.get('clima', 'noche_luna'), D.get('clima_cambios', {}))
@@ -149,7 +176,10 @@ def mapa():
     for q in D['aguas']:
         L.agua(q)
     for q in D['sonidos']:
-        L.sonido(q['nombre'], q['caja'], q.get('volumen', 1.), q.get('caida', 6.), etiquetas=q.get('etiquetas', ()), apagado=bool(q.get('apagado')))
+        et = list(q.get('etiquetas', ())) + (['calla:%g' % q['calla']] if q.get('calla') else []) + ['vol:%g' % q.get('volumen', 1.)]
+        L.sonido(q['nombre'], q['caja'], q.get('volumen', 1.), q.get('caida', 6.), etiquetas=et, apagado=bool(q.get('apagado')))
+    L.alcances()
+    L.sueltos({v['suena'] for v in D.get('voces', [])} | ({'A_Casco', 'A_Golpe', 'A_Cadena', 'A_Cruje', 'A_Chillido', 'A_Bufido'} if any(c.get('andar') == 'carreta' for c in D.get('caminos', {}).values()) else set()))
     if D['aguas']:
         L.sonido('A_Chapuzon', None, bucle=False)
     for n in sorted({s.strip() for e in D.get('eventos', {}).values() for s in str(e.get('suena', '')).split(',') if s.strip()}):
@@ -159,12 +189,14 @@ def mapa():
     for f in sorted(glob.glob(os.path.join(L.G['SRC'], 'Sonidos', 'A_Paso_*.wav'))):
         L.sonido(os.path.basename(f)[:-4], None, bucle=False)
     L.linterna()
+    if L.J.get('luz') == 'candil':
+        L.candil()
     i = D['inicio']
     s = L.crear(U.PlayerStart, L.P(i['pos'][0], i['pos'][1], i['pos'][2] + 1.), U.Rotator(0, 0, -i.get('rumbo', 0.)), 'Inicio', 'Jugador')
     L.crear(U.CameraActor, L.P(*i['pos']) + U.Vector(0, 0, 160), nombre='Cámara de capturas', carpeta='Jugador')
     # Mallas que ya no están en Blender: quedan sin usar en la carpeta de esta escena.
     L.les().save_current_level()
-    usados = {nombre_real(k) for k in D['mallas']}
+    usados = {nombre_real(k) for k in D['mallas']} | {'%s_%s%s' % (ESCENA, q['nombre'], s) for q in D.get('esqueletos', []) for s in ('', '_Anim', '_Skeleton', '_PhysicsAsset')}
     for r in L.EAL.list_assets(MALLAS, recursive=False):
         n = r.split('/')[-1].split('.')[0]
         if n not in usados:
@@ -183,6 +215,8 @@ try:
         mallas()
     if 'materiales' in PASOS or 'mallas' in PASOS:      # una malla reimportada pierde sus materiales
         materiales()
+    if 'mallas' in PASOS or 'huesos' in PASOS:
+        huesos()
     if 'mapa' in PASOS:
         mapa()
     L.EAL.save_directory(L.G['C'], True, True)

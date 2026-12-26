@@ -66,6 +66,8 @@ python scripts/fotos.py Escena capturas                      # el juego real, si
 ## 6. Mapa unido
 `recorrido` en `juego.json` y `sesion.py unir`. Todas las escenas comparten las coordenadas de Blender, así que se diseñan ya en su lugar. Las cajas de `cargar` dicen desde dónde se ve o se pisa cada una: con margen, y hasta el fondo si se bucea.
 
+Si se hicieron por separado, cada una en su origen, `recorrido.lugar` las acomoda al exportar: `"lugar": {"Casona": [-0.6, -7.5, 180]}` son x, y y giro. Así nadie rehace una escena para poder unirla. Falta abrir el paso de una a otra (un portón, una pared caída, un sendero) y probarlo caminando con `rutas`, de ida y de vuelta.
+
 ## 7. Dentro del juego
 Los módulos de `juego/` se copian a `Content/Python` al crear el proyecto y corren solos: nado, ambiente (niebla por zona, puertas, lámparas que fallan, siluetas, llamas), linterna (F) y eventos. Si se mejora uno en la skill, hay que volver a copiarlo al proyecto.
 
@@ -73,6 +75,10 @@ Los módulos de `juego/` se copian a `Content/Python` al crear el proyecto y cor
 - `F.camino('Carreta', puntos, velocidad=.85, arranca='Cerca', aparece=True, al_final='desaparece')`: lo que tenga `recorre='Carreta'` (piezas, luces, sonidos) anda por ahí. Se modela parado en el primer punto. `rueda=.62` hace girar una rueda; `paso=[15, 0, 1.25]` balancea una pata.
 - Al camino se le puede pedir que se detenga y mire: `para=10.3, pausa=8., mira=85., revela='linterna'`. Las piezas llevan `gesto='capucha'` (gira y cae) y `gesto='cabeza'` (oculta hasta que la alumbran), las dos con el origen en el cuello. Se prueba con `probar.py X revela`, que necesita un `LUGAR_` a menos de 15 m con vista a la parada y delante de ella (si hay otro detrás, comprueba que desde ahí no se revele).
 - `F.volumen('EVENTO_Cerca', x0, x1, y0, y1, z0, z1, apaga='A_Grillos', funde=.25)`: al entrar, corta o prende sonidos, muestra u oculta grupos de piezas, o arranca un camino. `tras='fin:Carreta'` encadena: primero lo uno, después lo otro.
+
+- `andar='carreta'` en el camino: baches, ruedas que siguen su huella, caja que se tuerce, piezas flojas que llegan tarde y bueyes que se frenan con las patas bien puestas (`juego_carreta.py`). Los animales van con esqueleto; ver [personajes.md](personajes.md).
+
+**La luz de la mano**: linterna, o candil con `"luz": "candil"` en `juego.json`. El candil alumbra 6 m, para todos lados, y obliga a acercarse; la llama se tumba al correr, se apaga en el agua, y cuando algo se revela se ahoga y se muere. `blender/candil.py` hace uno de lata o prepara uno descargado (`-- modelo.glb alto x y z`); después, importar el mapa.
 
 **Aviso de la linterna**: necesita `T_Aviso`, que se hace con `blender -b --factory-startup -P SK/blender/cartel.py`. Sin esa imagen el aviso no aparece. Teclas: WASD, Mayús para apurar, Espacio, C o Ctrl para hundirse, F.
 

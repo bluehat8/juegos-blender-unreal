@@ -7,6 +7,7 @@ import unreal
 import juego_base as B
 import juego_nado as N
 
+ALCANCE = (1800., .975)                       # desde cuántos cm, y apuntando qué tan derecho, alumbra una cara
 LUMENES, DURA, OTRA_VEZ = 520., 9., 25.       # luz; segundos que se queda el cartel; segundos afuera para que vuelva a salir
 LUGAR = (24., 15., -17.)                      # la mano: adelante, a la derecha y abajo de los ojos (cm)
 AVISO = {}                                    # caja: [x0,x1,y0,y1,z0,z1] en metros de Blender; buceando: solo si está nadando
@@ -37,6 +38,12 @@ def buscar(w, c):
     E['luz'].set_intensity(0.)
     E['luz'].set_visibility(False)
     return True
+
+
+def asomar(y, z):
+    """La mano acompaña al que se asoma."""
+    if E['luz']:
+        E['luz'].get_owner().set_actor_relative_location(unreal.Vector(LUGAR[0], LUGAR[1] + y, LUGAR[2] + z), False, True)
 
 
 def cerrar(ancho=1., brillo=1.):

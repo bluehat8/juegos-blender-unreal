@@ -5,6 +5,7 @@ Medidas en metros y ejes de Blender (x este, y norte, z arriba): P() las pasa a 
 Regla que evitó más problemas: los maestros y las instancias se ACTUALIZAN en el lugar, nunca se borran y se crean de nuevo.
 Borrarlos deja sin material a los otros mapas que los usan (se ve un damero gris, o negro).
 """
+import glob
 import hashlib
 import json
 import math
@@ -137,6 +138,51 @@ def opciones_fbx():
     poner(ui.get_editor_property('static_mesh_import_data'), combine_meshes=False, generate_lightmap_u_vs=False, auto_generate_collision=False, convert_scene=True,
           convert_scene_unit=True, remove_degenerates=True, distance_field_resolution_scale=0., vertex_color_import_option=U.VertexColorImportOption.REPLACE, normal_import_method=U.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS)
     return ui
+
+
+def esqueleto(archivo, destino, q, prefijo=''):
+    """Un FBX con esqueleto, malla y una animación (blender/exportar.py). Deja la malla con sus materiales y devuelve (malla, animación)."""
+    ui = opciones_fbx()
+    poner(ui, import_as_skeletal=True, import_animations=True, create_physics_asset=False, mesh_type_to_import=U.FBXImportType.FBXIT_SKELETAL_MESH, original_import_type=U.FBXImportType.FBXIT_SKELETAL_MESH)
+    poner(ui.get_editor_property('skeletal_mesh_import_data'), convert_scene=True, convert_scene_unit=True, normal_import_method=U.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS, vertex_color_import_option=U.VertexColorImportOption.REPLACE)
+    poner(ui.get_editor_property('anim_sequence_import_data'), animation_length=U.FBXAnimationLengthImportType.FBXALIT_EXPORTED_TIME, convert_scene=True, convert_scene_unit=True)
+    # Desde cero: al reemplazar, el esqueleto viejo conserva sus medidas.
+    v = destino + '/' + os.path.basename(archivo)[:-4]
+    for s in ('_Anim', '', '_PhysicsAsset', '_Skeleton'):
+        if EAL.does_asset_exist(v + s):
+            EAL.delete_asset(v + s)
+    t = U.AssetImportTask()
+    poner(t, filename=archivo, destination_path=destino, automated=True, replace_existing=True, save=True, options=ui)
+    AT.import_asset_tasks([t])
+    A = [EAL.load_asset(str(p)) for p in t.get_editor_property('imported_object_paths')]
+    # Según la versión, el importador no menciona la animación: está al lado.
+    n = os.path.basename(archivo)[:-4]
+    A += [EAL.load_asset(r) for r in EAL.list_assets(destino, recursive=False) if r.split('/')[-1].split('.')[0].startswith(n)]
+    m, a = (next((x for x in A if isinstance(x, c)), None) for c in (U.SkeletalMesh, U.AnimSequence))
+    if not m or not a:
+        log('FALTA', 'la malla' if not m else 'la animación', 'de', n, [type(x).__name__ for x in A])
+        return None, None
+    L = []
+    for s in m.get_editor_property('materials'):
+        k = str(s.get_editor_property('imported_material_slot_name')) if hasattr(s, 'imported_material_slot_name') else str(s.get_editor_property('material_slot_name'))
+        i = cargar('Materiales/' + prefijo + 'MI_' + k)
+        if not i:
+            log('SIN MATERIAL', n, k)
+        poner(s, material_interface=i)
+        L.append(s)
+    m.set_editor_property('materials', L)
+    EAL.save_loaded_asset(m)
+    b = m.get_bounds()
+    # El tamaño del animal en movimiento, no el de la malla quieta: si la animación vino en otra unidad, se encoge hasta desaparecer.
+    X = U.AnimPoseExtensions
+    pose = X.get_anim_pose_at_time(a, a.get_play_length() / 2, U.AnimPoseEvaluationOptions())
+    H = [X.get_bone_pose(pose, h, U.AnimPoseSpaces.WORLD).translation for h in X.get_bone_names(pose)]
+    alto, largo = (max(getattr(p, e) for p in H) - min(getattr(p, e) for p in H) for e in ('z', 'x'))
+    log('en movimiento, sus huesos ocupan %.0f cm de largo y %.0f de alto' % (largo, alto))
+    if max(largo, alto) < .5 * max(b.box_extent.to_tuple()):
+        raise RuntimeError('%s se encoge al animarse: la animación está en otra unidad que la malla' % n)
+    log('esqueleto', n, '%.2f s' % a.get_play_length(), 'mide', [round(v, 1) for v in b.box_extent.to_tuple()], 'centro', [round(v, 1) for v in b.origin.to_tuple()])
+    return m, a
 
 
 def malla_lista(a, nanite=True):
@@ -449,6 +495,7 @@ def _aviso(m):
 
 MAESTROS = dict(M_Superficie=_superficie, M_Tela=lambda m: _superficie(m, True), M_Modelo=_modelo, M_ModeloAlfa=lambda m: _modelo(m, False, True), M_Hoja=lambda m: _modelo(m, True),
                 M_HojaAlfa=lambda m: _modelo(m, True, True), M_Agua=_agua, M_Vidrio=_vidrio, M_Velo=_velo, M_Emisivo=_emisivo, M_Pantalla=_pantalla, M_Submarino=_submarino, M_BajoLamina=_bajo_lamina, M_Cinta=_cinta, M_Aviso=_aviso)
+CON_HUESOS = ('M_Superficie', 'M_Tela', 'M_Modelo', 'M_ModeloAlfa')
 SIN_NANITE = ('M_Agua', 'M_Vidrio', 'M_Velo', 'M_Submarino', 'M_BajoLamina', 'M_Cinta', 'M_Aviso')
 
 
@@ -464,6 +511,8 @@ def maestro(nombre):
         m = AT.create_asset(nombre, G['C'] + '/Materiales', U.Material, U.MaterialFactoryNew())
     if nombre not in SIN_NANITE:
         MEL.set_material_usage(m, U.MaterialUsage.MATUSAGE_NANITE)      # sin esta marca, la primera vez se ve gris azulado
+    if nombre in CON_HUESOS:
+        MEL.set_material_usage(m, U.MaterialUsage.MATUSAGE_SKELETAL_MESH)
     MAESTROS[nombre](m)
     MEL.recompile_material(m)
     EAL.set_metadata_tag(m, 'juego_version', ver)
@@ -477,7 +526,8 @@ def instancia(nombre, padre, numeros={}, colores={}, imagenes={}):
     if mi:
         MEL.clear_all_material_instance_parameters(mi)
     else:
-        mi = AT.create_asset(nombre, G['C'] + '/Materiales', U.MaterialInstanceConstant, U.MaterialInstanceConstantFactoryNew())
+        d, _, s = nombre.rpartition('/')
+        mi = AT.create_asset(s, G['C'] + '/Materiales' + ('/' + d if d else ''), U.MaterialInstanceConstant, U.MaterialInstanceConstantFactoryNew())
     MEL.set_material_instance_parent(mi, padre)
     for k, v in numeros.items():
         MEL.set_material_instance_scalar_parameter_value(mi, k, float(v))
@@ -495,11 +545,11 @@ def lin(c):
     return [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in c]
 
 
-def material(clave, r):
+def material(clave, r, escena=''):
     """Receta (de materiales.json, o lo que el exportador sacó del material de Blender) → instancia. Ver references/unreal.md."""
     t = r.get('tipo', 'superficie')
     c = lin(r.get('color', (.8, .8, .8)))
-    n = 'MI_' + clave
+    n = (escena + '/' if escena else '') + 'MI_' + clave          # cada escena guarda los suyos: dos «Barro» con recetas distintas no se pisan
     if t in ('superficie', 'tela'):
         e = r.get('escaneo')
         im = {k: cargar('Texturas/T_%s_%s' % (e, f)) for k, f in (('Color', 'Color'), ('Normal', 'Normal'), ('Rugosidad', 'Roughness'), ('Oclusion', 'AO'))} if e else {}
@@ -709,12 +759,76 @@ def sonido(nombre, b, volumen=1., caida=5., carpeta='Sonido', bucle=True, etique
     c = crear(U.AmbientSound, P((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), nombre=nombre[2:], carpeta=carpeta, etiquetas=['sonido:' + nombre, *etiquetas]).get_component_by_class(U.AudioComponent)
     poner(c, sound=w, volume_multiplier=volumen, auto_activate=not apagado)
     s = c.get_editor_property('attenuation_overrides')
+    if any(t.startswith('recorre') for t in etiquetas):         # lo que viene de lejos llega sin agudos
+        poner(s, attenuate_with_lpf=True, lpf_radius_min=500., lpf_radius_max=caida * 100., lpf_frequency_at_min=20000., lpf_frequency_at_max=1100.)
     poner(s, attenuation_shape=U.AttenuationShape.BOX, attenuation_shape_extents=U.Vector((x1 - x0) * 50, (y1 - y0) * 50, (z1 - z0) * 50), falloff_distance=caida * 100.)
     poner(c, attenuation_overrides=s, override_attenuation=True)
     return w
 
 
+def alcances():
+    """Cómo se apagan los sonidos sueltos con la distancia: Suelto (45 m) y Lejos (160 m)."""
+    for n, cerca, caida, corte in (('SA_Suelto', 2.5, 45., 1500.), ('SA_Lejos', 12., 160., 1400.)):
+        a = cargar('Sonidos/' + n) or AT.create_asset(n, G['C'] + '/Sonidos', U.SoundAttenuation, U.SoundAttenuationFactory())
+        s = a.get_editor_property('attenuation')
+        poner(s, attenuation_shape=U.AttenuationShape.SPHERE, attenuation_shape_extents=U.Vector(cerca * 100, 0, 0), falloff_distance=caida * 100, distance_algorithm=U.AttenuationDistanceModel.NATURAL_SOUND,
+              d_b_attenuation_at_max=-46., spatialize=True, attenuate_with_lpf=True, lpf_radius_min=cerca * 200, lpf_radius_max=caida * 100, lpf_frequency_at_min=20000., lpf_frequency_at_max=corte)
+        a.set_editor_property('attenuation', s)
+        EAL.save_loaded_asset(a)
+
+
+def sueltos(nombres):
+    """Importa sonidos que se tocan una vez, con todas sus variantes: «A_Perro» trae A_Perro_1, A_Perro_2…"""
+    F = glob.glob(os.path.join(G['SRC'], 'Sonidos', 'A_*.wav'))
+    for n in sorted(nombres):
+        L = [f for f in F if os.path.basename(f)[:-4] == n or re.fullmatch(re.escape(n) + r'_\d+', os.path.basename(f)[:-4])]
+        if not L:
+            log('FALTA el sonido', n)
+        for f in sorted(L):
+            sonido(os.path.basename(f)[:-4], None, bucle=False)
+
+
 # ---------------------------------------------------------------- jugador
+def candil():
+    """Las piezas del candil de mano (blender/candil.py deja Escenas/Candil.fbx y .json). El juego las cuelga de la cámara."""
+    D = json.load(open(G['SRC'] + '/Escenas/Candil.json', encoding='utf-8'))
+    M = G['C'] + '/Mallas/Candil'
+    t = U.AssetImportTask()
+    poner(t, filename=G['SRC'] + '/Escenas/Candil.fbx', destination_path=M, automated=True, replace_existing=True, save=True, options=opciones_fbx())
+    AT.import_asset_tasks([t])
+    leer_medias()
+    for k, r in D['materiales'].items():
+        material(k, r, 'Candil')
+    pie = P(*next(p['pos'] for p in D['piezas'] if p['malla'] == 'MD_Llama'))
+    canal = U.LightingChannels(channel0=False, channel1=True, channel2=False)
+    for p in D['piezas']:
+        n = p['malla'][3:]
+        a = next((x for x in (EAL.load_asset(M + '/' + r) for r in ('Candil_' + p['malla'], p['malla']) if EAL.does_asset_exist(M + '/' + r)) if x), None)
+        if not a:
+            log('FALTA la malla', p['malla'])
+            continue
+        malla_lista(a, False)
+        for i, s in enumerate(a.get_editor_property('static_materials')):
+            a.set_material(i, cargar('Materiales/Candil/MI_' + str(s.get_editor_property('imported_material_slot_name'))))
+        EAL.save_loaded_asset(a)
+        b = eas().spawn_actor_from_object(a, U.Vector(0, 0, 120))
+        b.set_actor_label('Candil ' + n)
+        b.set_folder_path('Jugador')
+        b.set_editor_property('tags', ['candil:cuerpo', 'pie:%.3f:%.3f:%.3f' % pie.to_tuple()] if n == 'Candil' else ['candil:' + n.lower()])
+        c = b.static_mesh_component
+        c.set_mobility(U.ComponentMobility.MOVABLE)
+        c.set_collision_profile_name('NoCollision')
+        # Se alumbra solo con su propia luz: a tres centímetros de la llama, la del mundo lo dejaría blanco.
+        poner(c, cast_shadow=False, lighting_channels=canal, affect_dynamic_indirect_lighting=False, affect_distance_field_lighting=False)
+    for n, radio, q in (('luz', 1400., {}), ('propia', 60., dict(lighting_channels=canal, cast_shadows=False, volumetric_scattering_intensity=0., indirect_lighting_intensity=0.))):
+        a = crear(U.PointLight, U.Vector(0, 0, 120), nombre='Candil ' + n, carpeta='Jugador', etiquetas=['candil:' + n])
+        c = a.get_component_by_class(U.PointLightComponent)
+        c.set_mobility(U.ComponentMobility.MOVABLE)
+        poner(c, **{**dict(intensity_units=U.LightUnits.LUMENS, intensity=0., attenuation_radius=radio, use_temperature=True, temperature=1950., source_radius=.7, soft_source_radius=1.5, cast_shadows=True,
+                           volumetric_scattering_intensity=.8, specular_scale=.7), **q})
+    sueltos(('A_Fosforo', 'A_Soplo', 'A_Siseo'))
+
+
 def linterna():
     a = crear(U.SpotLight, U.Vector(0, 0, 120), nombre='Linterna', carpeta='Jugador', etiquetas=['linterna'])
     c = a.get_component_by_class(U.SpotLightComponent)

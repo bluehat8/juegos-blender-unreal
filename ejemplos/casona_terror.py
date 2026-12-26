@@ -36,7 +36,9 @@ def altura(x, y):
     return monton * (1 - .93 * camino) + .022 * r(1.1, 4.) * camino - .062 * camino
 
 
-F.terreno('Suelo', altura, -8.2, 8.4, -2.6, 16.2, .075, 'Suelo', 'Casona')
+LUGAR = exportar.Juego().recorrido.get('lugar', {})
+DENTRO, SALE = 'Casona' in LUGAR, 'Prueba' in LUGAR            # unida a la calle (se entra por el portón) y a la laguna (se sale por el fondo)
+F.terreno('Suelo', altura, -8.2, 8.4, -2.6, 16.8 if SALE else 16.2, .075, 'Suelo', 'Casona')
 v = [(-1.75, .4, -.047), (1.0, .4, -.047), (1.0, 8.6, -.047), (-1.75, 8.6, -.047)]
 F.malla('Charco', v, [(0, 1, 2, 3)], 'Agua quieta', 'Casona', sin_choque=True)          # plano: el borde lo dibuja el suelo que asoma
 # ---------------------------------------------------------------- muros
@@ -44,10 +46,10 @@ P, G = -.80, .5                    # centro de la puerta; grueso de los muros
 F.muro('Fondo', (-8, 9), (8, 9), 5.6, G, 'Repello', 'Casona', [(8 + P - .62, 0, 1.24, 2.42), (11.9, 1.45, 1.05, 2.3)], z=-.25, panza=.05)
 F.muro('Oeste', (-8, 9), (-8, -2.4), 5.6, G, 'Repello', 'Casona', [(4.2, 1.1, 1.3, 1.9)], z=-.25, panza=.05)
 F.muro('Este', (8, -2.4), (8, 9), 5.6, G, 'Repello', 'Casona', z=-.25, panza=.05)
-F.muro('Atras', (8, -2.4), (-8, -2.4), 5.6, G, 'Repello', 'Casona', z=-.25, panza=.05)
+F.muro('Atras', (8, -2.4), (-8, -2.4), 5.6, G, 'Repello', 'Casona', [(7.04, 0, 1.62, 3.0)] if DENTRO else [], z=-.25, panza=.05)
 F.muro('Cuarto oeste', (-3.4, 16), (-3.4, 9), 4.4, .4, 'Repello', 'Casona', z=-.25, panza=.04)
 F.muro('Cuarto este', (2.8, 9), (2.8, 16), 4.4, .4, 'Repello', 'Casona', z=-.25, panza=.04)
-F.muro('Cuarto fondo', (2.8, 16), (-3.4, 16), 4.4, .4, 'Repello', 'Casona', z=-.25, panza=.04)
+F.muro('Cuarto fondo', (2.8, 16), (-3.4, 16), 4.4, .4, 'Repello', 'Casona', [(1.7, 0, 1.2, 2.45)] if SALE else [], z=-.25, panza=.04)
 F.caja('Techo del cuarto', (-3.8, 8.9, 4.1), (3.2, 16.4, 4.35), 'Viga', 'Casona')
 for x in (P - .66, P + .66):       # marco de la puerta, vencido
     F.tabla('Jamba', (x, 8.70, -.05), (x + U(-.03, .03), 8.70, 2.24), .15, .10, 'Viga', 'Casona', arriba=(0, -1, 0), alabeo=.02)
@@ -117,6 +119,9 @@ for n, x, y in (('puerta', P, 8.2), ('cuarto', .8, 12.), ('rincon', 5.8, 7.4)):
     F.vacio('LUGAR_' + n, (x, y, altura(x, y)))
 F.volumen('SONIDO_A_Dron', -8, 8, -2, 16, 0, 5, volumen=.7, caida=6.)
 F.volumen('SONIDO_A_Viento', -8, 8, -2, 9, 3, 6, volumen=.35, caida=6.)
+F.volumen('SONIDO_A_Hamaca', -5.4, -4.2, 6.6, 8., .8, 1.8, volumen=.8, caida=9., calla=2.2)         # se mece sola en lo oscuro; al acercarse, se queda quieta
+F.volumen('VOZ_Techo_casona', -5.5, 5.5, 1., 15., 4., 4.6, suena='A_Techo', cada='35 80', volumen=1., sigue=True, atras=True, veces=5, alcance='Suelto')
+F.volumen('VOZ_Perrozompopo_casona', -6., 6., 1., 8.5, 2.6, 3.2, suena='A_Perrozompopo', cada='18 50', volumen=.6, alcance='Suelto')
 F.camara('referencia', (.12, -1.55, 1.62), (.05, 6., 1.60), 60)
 F.camara('figura', (-.6, 5.0, 1.6), (P, 9.95, 1.5), 62)
 F.camara('pilares', (-2.6, .2, 1.6), (4.6, 5.4, 1.5), 78)

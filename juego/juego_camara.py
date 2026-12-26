@@ -14,10 +14,10 @@ import math
 import unreal
 import juego_base as B
 import juego_eventos as EV
-import juego_linterna as L
 import juego_nado as N
 import juego_pasos as P
 
+L = B.luz_de_mano()
 FUERZA, MANO = float(B.DATOS.get('camara', 1.)), float(B.DATOS.get('mano', 1.))       # intensidad general; cuánto tiembla la mano
 ASOMA, INCLINA, BAJA, MARGEN = 30., 8., 5., 14.                                       # asomarse: cm de costado, grados, cm que baja; cm que se queda antes de la pared
 VUELTA = .40                                                                          # segundos de la media vuelta
@@ -137,7 +137,7 @@ def asomar(w, c, pc, r, dt, puede):
     if abs(E['asoma']) < .02 and not d:
         E['asoma'] = 0.
     if L.E['luz'] and E['aire'] != E['asoma']:     # la mano acompaña: si no, la luz se queda detrás de la esquina
-        L.E['luz'].get_owner().set_actor_relative_location(unreal.Vector(L.LUGAR[0], L.LUGAR[1] + E['asoma'], L.LUGAR[2] - BAJA * abs(E['asoma']) / ASOMA), False, True)
+        L.asomar(E['asoma'], -BAJA * abs(E['asoma']) / ASOMA)
         E['aire'] = E['asoma']
 
 

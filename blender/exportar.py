@@ -12,10 +12,12 @@ Qué significa cada cosa en Blender (medidas en metros, z arriba):
   Vacío INICIO                donde aparece el jugador; mira hacia su eje Y.
   Vacío LUGAR_x               sitio al que se tiene que poder llegar a pie.
   Vacío CUBO AGUA_x           agua para nadar: la tapa del cubo es la superficie. «agua»: clara, laguna, lago, mar, pozo. «tunel», «superficie», «aire».
-  Vacío CUBO SONIDO_A_x       ambiente; «volumen», «caida».   NIEBLA_x: den, alt, color, desde, vol, albedo, cielo.   EXPOSICION_x: ev, sesgo.
+  Vacío CUBO SONIDO_A_x       ambiente; «volumen», «caida», «calla» (m: se corta si el jugador se arrima).
+  Vacío CUBO VOZ_x            algo que suena de vez en cuando desde ahí adentro: «suena», «cada», «alcance», «cerca», «sigue», «atras», «veces» (juego_noche.py).
+  Vacío CUBO NIEBLA_x: den, alt, color, desde, vol, albedo, cielo.   EXPOSICION_x: ev, sesgo.
   Vacío CUBO AVISO            dónde se recomienda la linterna; «buceando».
   Vacío CUBO EVENTO_x         al entrar pasa algo: «apaga», «enciende», «suena», «muestra», «oculta», «espera», «tras», «al_salir» (juego_eventos.py).
-  Curva CAMINO_x              por dónde anda algo: «velocidad», «arranca», «espera», «aparece», «al_final». Lo que la recorre (piezas, luces y sonidos)
+  Curva CAMINO_x              por dónde anda algo: «velocidad», «arranca», «espera», «aparece», «al_final», «andar»: carreta (baches y peso). Lo que la recorre (piezas, luces y sonidos)
                               lleva la propiedad «recorre»: x, y se modela parado en el primer punto. «rueda»: radio. «paso»: [grados, fase, zancada].
                               «para» (m), «pausa» (s), «mira» (grados), «revela» (linterna): se detiene, gira la pieza «gesto»: capucha hacia el jugador y,
                               si la alumbran, cae y deja ver la pieza «gesto»: cabeza (ver references/estetica_terror.md).
@@ -33,13 +35,13 @@ from pathlib import Path
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Quaternion, Vector, noise
+from mathutils import Matrix, Quaternion, Vector, noise
 
 SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / 'scripts'))
 from comun import Juego
 
-MARCAS = ('INICIO', 'LUGAR_', 'AGUA_', 'SONIDO_', 'NIEBLA_', 'EXPOSICION_', 'AVISO', 'EVENTO_', 'CAMINO_')
+MARCAS = ('INICIO', 'LUGAR_', 'AGUA_', 'SONIDO_', 'VOZ_', 'NIEBLA_', 'EXPOSICION_', 'AVISO', 'EVENTO_', 'CAMINO_')
 VISIBLES = ('MESH', 'CURVE', 'SURFACE', 'FONT', 'META')
 RNG = np.random.default_rng(606)
 
@@ -66,7 +68,7 @@ def props(ob):
     if isinstance(q.get('etiquetas'), str):
         q['etiquetas'] = [t.strip() for t in q['etiquetas'].split(',') if t.strip()]
     # Lo que se mueve o se esconde viaja como etiqueta del actor.
-    de = [k + ':' + (':'.join('%g' % v for v in q[k]) if isinstance(q[k], list) else str(q[k])) for k in ('recorre', 'rueda', 'paso', 'gesto', 'grupo') if k in q] + (['oculto'] if q.get('oculto') else [])
+    de = [k + ':' + (':'.join('%g' % v for v in q[k]) if isinstance(q[k], list) else str(q[k])) for k in ('recorre', 'rueda', 'paso', 'gesto', 'grupo', 'floja', 'cuelga') if k in q] + (['oculto'] if q.get('oculto') else [])
     if de:
         q['etiquetas'] = list(q.get('etiquetas', [])) + de
         q['movil'] = q.get('movil') or 'recorre' in q
@@ -262,9 +264,67 @@ def terminar(me, r, metros=True):
         uv_en_metros(me)
 
 
+def curvas(accion):
+    """Las curvas de una acción, con la forma nueva (capas) o la vieja."""
+    if hasattr(accion, 'layers') and len(accion.layers):
+        return [f for c in accion.layers for s in c.strips for b in s.channelbags for f in b.fcurves]
+    return list(getattr(accion, 'fcurves', ()))
+
+
+def agrandar(ob, m, k):
+    """Malla, huesos y movimiento k veces más grandes."""
+    ob.data.transform(Matrix.Scale(k, 4))
+    m.data.transform(Matrix.Scale(k, 4))
+    m.location = m.location * k
+    for f in curvas(ob.animation_data.action):
+        if f.data_path.endswith('location'):
+            v = np.empty(len(f.keyframe_points) * 2, 'f')
+            for c in ('co', 'handle_left', 'handle_right'):
+                f.keyframe_points.foreach_get(c, v)
+                v[1::2] *= k
+                f.keyframe_points.foreach_set(c, v)
+            f.update()
+
+
+def esqueleto(ob, q, escena, out, limpio):
+    """Un esqueleto con su malla y su animación, en un FBX propio y parado en el origen. En Unreal lo mueve el juego."""
+    sc, vl, n, donde = bpy.context.scene, bpy.context.view_layer, 'SK_' + slug(ob.name), ob.matrix_world.copy()
+    m = next(o for o in ob.children if o.type == 'MESH')
+    ks = limpio(m.data)
+    if not m.data.color_attributes:
+        a = m.data.color_attributes.new('Variacion', 'BYTE_COLOR', 'CORNER')
+        a.data.foreach_set('color', np.tile(np.array([.5, .5, .5, 1.], 'f'), len(m.data.loops)))
+    antes = ob.name, m.name
+    ob.matrix_world, ob.name, m.name = Matrix.Identity(4), 'Armature', n           # con ese nombre, Unreal no agrega un hueso de más
+    a, f, z, _ = q['animado']
+    sc.render.fps, sc.frame_start, sc.frame_end = 30, 0, int(a + f + z)
+    for o in vl.objects:
+        o.select_set(o in (ob, m))
+    vl.objects.active = ob
+    # En centímetros de verdad. En metros, Unreal agranda la malla pero no la animación: al moverse, el animal mide 2 cm y parece que no está.
+    unidad = sc.unit_settings.scale_length
+    agrandar(ob, m, 100.)
+    sc.unit_settings.scale_length = .01
+    bpy.ops.export_scene.fbx(filepath=str(out / ('%s_%s.fbx' % (escena, n))), use_selection=True, object_types={'ARMATURE', 'MESH'}, add_leaf_bones=False, use_armature_deform_only=False, mesh_smooth_type='FACE', colors_type='LINEAR',
+                             bake_anim=True, bake_anim_use_all_bones=True, bake_anim_use_nla_strips=False, bake_anim_use_all_actions=False, bake_anim_force_startend_keying=True, bake_anim_simplify_factor=0., path_mode='STRIP')
+    sc.unit_settings.scale_length = unidad
+    agrandar(ob, m, .01)
+    ob.matrix_world, (ob.name, m.name) = donde, antes
+    vl.update()
+    loc, rot, _ = donde.decompose()
+    return dict(nombre=n, pos=llano(loc), giro=llano(rot), materiales=ks, etiquetas=list(q.get('etiquetas', [])) + ['anim:' + ':'.join('%g' % v for v in q['animado'])])
+
+
 def exportar(nombre, juego=None):
     j = Juego(juego)
     sc = bpy.context.scene
+    en = j.recorrido.get('lugar', {}).get(nombre)                 # [x, y, giro]: dónde va esta escena en el mundo unido
+    if en and not sc.get('en_su_lugar'):
+        bpy.context.view_layer.update()
+        M = Matrix.Translation((en[0], en[1], 0)) @ Matrix.Rotation(math.radians(en[2]), 4, 'Z')
+        for o, m in [(o, M @ o.matrix_world) for o in sc.objects if not o.parent]:
+            o.matrix_world = m
+        sc['en_su_lugar'] = True
     bpy.context.view_layer.update()
     dg = bpy.context.evaluated_depsgraph_get()
     propias = json.loads(sc.get('recetas', '{}'))
@@ -272,7 +332,7 @@ def exportar(nombre, juego=None):
     propias.update(json.loads(f.read_text('utf-8')) if f.exists() else {})
     MAT, mats, grupos, piezas, modelos, hechas = {}, {}, {}, [], {}, []
     vueltas, dudosas = {}, {}
-    D = dict(escena=nombre, clima=sc.get('clima', 'noche_luna'), luces=[], aguas=[], sonidos=[], nieblas=[], exposiciones=[], eventos={}, caminos={}, lugares={}, camaras={}, inicio=None, aviso=None)
+    D = dict(escena=nombre, clima=sc.get('clima', 'noche_luna'), luces=[], aguas=[], sonidos=[], nieblas=[], exposiciones=[], voces=[], esqueletos=[], eventos={}, caminos={}, lugares={}, camaras={}, inicio=None, aviso=None)
     if sc.get('clima_cambios'):
         D['clima_cambios'] = json.loads(sc['clima_cambios'])
 
@@ -285,7 +345,19 @@ def exportar(nombre, juego=None):
                 print('  sin receta, uso la de Blender:', k)
         return k
 
-    obs = [o for o in sc.objects if not o.hide_render and o.visible_get()]
+    def limpio(me):
+        """Los materiales de la malla, con los nombres que espera Unreal."""
+        ks = [clave(m) for m in me.materials] or [clave(None)]
+        for i, x in enumerate(ks):
+            if i < len(me.materials):
+                me.materials[i] = mats[x]
+            else:
+                me.materials.append(mats[x])
+        return ks
+
+    out = j.dir_importar / 'Escenas'
+    out.mkdir(parents=True, exist_ok=True)
+    obs = [o for o in sc.objects if not o.hide_render and o.visible_get() and not o.get('de_esqueleto')]
     for ob in obs:
         q, n = props(ob), ob.name
         if ob.type == 'EMPTY':
@@ -300,6 +372,8 @@ def exportar(nombre, juego=None):
                 D['aguas'].append(dict(nombre=n[5:], caja=c, **q))
             elif k.startswith('SONIDO_'):
                 D['sonidos'].append(dict(nombre=k[7:], caja=c, **q))
+            elif k.startswith('VOZ_'):
+                D['voces'].append(dict(nombre=k[4:], caja=c, **q))
             elif k.startswith('NIEBLA_'):
                 D['nieblas'].append(dict(nombre=n[7:], cajas=[c], **q))
             elif k.startswith('EXPOSICION_'):
@@ -308,6 +382,8 @@ def exportar(nombre, juego=None):
                 D['eventos'][k[7:]] = dict(caja=c, **q)
             elif k == 'AVISO':
                 D['aviso'] = dict(caja=c, **q)
+        elif ob.type == 'ARMATURE' and 'animado' in q:
+            D['esqueletos'].append(esqueleto(ob, q, nombre, out, limpio))
         elif ob.type == 'CAMERA':
             d = ob.matrix_world.to_3x3() @ Vector((0, 0, -1))
             D['camaras'][n] = dict(pos=llano(ob.matrix_world.translation), mira=llano(ob.matrix_world.translation + d * 5), fov=round(math.degrees(ob.data.angle_x), 1))
@@ -337,12 +413,7 @@ def exportar(nombre, juego=None):
                 k = ('MD_' + slug(str(q['modelo']) if isinstance(q.get('modelo'), str) else ob.data.name)) if not q.get('puerta') else 'PT_' + slug(n)
                 if k not in modelos:
                     me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), depsgraph=dg)
-                    ks = [clave(m) for m in me.materials] or [clave(None)]
-                    for i, x in enumerate(ks):
-                        if i < len(me.materials):
-                            me.materials[i] = mats[x]
-                        else:
-                            me.materials.append(mats[x])
+                    ks = limpio(me)
                     propia = bool(q.get('modelo')) and len(me.uv_layers) > 0
                     if not propia:
                         terminar(me, MAT[ks[0]])
@@ -402,8 +473,6 @@ def exportar(nombre, juego=None):
     for o in hechas:
         o.select_set(True)
     bpy.context.view_layer.objects.active = hechas[0]
-    out = j.dir_importar / 'Escenas'
-    out.mkdir(parents=True, exist_ok=True)
     bpy.ops.export_scene.fbx(filepath=str(out / (nombre + '.fbx')), use_selection=True, object_types={'MESH'}, apply_unit_scale=True, apply_scale_options='FBX_SCALE_UNITS', axis_forward='-Z', axis_up='Y',
                              mesh_smooth_type='FACE', use_mesh_modifiers=False, colors_type='LINEAR', add_leaf_bones=False, path_mode='STRIP', use_triangles=False)
     (out / (nombre + '.json')).write_text(json.dumps(D, ensure_ascii=False, indent=1), 'utf-8')

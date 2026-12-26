@@ -1,5 +1,7 @@
 """Pasa un escaneo descargado (zip o carpeta de Megascans/Fab, Poly Haven, ambientCG...) a Importar/Texturas con los nombres que espera el importador.
   blender -b --factory-startup -P preparar_escaneo.py -- "yeso_2k.zip" Yeso
+Con «relieve» al final, si solo hay color saca de ahí el relieve fino y la rugosidad (los modelos generados vienen así, y sin eso la piel parece plástico):
+  … -- carpeta BueyNegro relieve
 También acepta un modelo .glb: saca sus texturas (la malla se importa aparte, en la escena, y conserva su UV con la propiedad «modelo»).
 En materiales.json, después: "escaneo": "Yeso". También anota el color medio, para poder teñirlo sin que se ensucie.
 Los archivos los descarga la persona (piden cuenta) o se bajan con su permiso. No van al repositorio: se pueden usar en el juego, no repartir sueltos.
@@ -18,6 +20,35 @@ from comun import Juego
 
 # Canal → cómo lo llama cada sitio. El orden importa: «nor_dx» antes que «nor».
 CANALES = dict(Color=r'(base_?color|albedo|diff(use)?|_col(or)?)\b|_diff_|_color_', NormalDX=r'(nor(mal)?_?dx|normal_directx)', Normal=r'(nor(mal)?(_?gl)?)(?![a-z])', Roughness=r'(roughness|rough)', AO=r'(ambientocclusion|_ao)(?![a-z])', Alfa=r'(opacity|alpha|mask)(?![a-z])')
+
+
+def borroso(z, r):
+    """Promedio en un cuadrado de lado 2r+1, tres veces: casi una campana. Da la vuelta en los bordes."""
+    for _ in range(3):
+        for e in (0, 1):
+            c = np.cumsum(np.concatenate([np.take(z, range(-r - 1, 0), e), z, np.take(z, range(r), e)], e), e, dtype='f8')
+            n = z.shape[e]
+            z = ((np.take(c, range(2 * r + 1, 2 * r + 1 + n), e) - np.take(c, range(n), e)) / (2 * r + 1)).astype('f4')
+    return z
+
+
+def del_color(p, w, h, base):
+    """Relieve y rugosidad a partir del color: lo claro sobresale, lo oscuro es grieta; las grietas brillan menos. Es una aproximación, solo para el detalle fino."""
+    l = (p.reshape(h, w, 4)[..., :3] @ np.array([.3, .59, .11], 'f'))
+    fino = l - borroso(l, max(2, w // 170))
+    fino = np.clip(fino / (3 * fino.std() + 1e-6), -1, 1)
+    z = (fino * .7 + borroso(fino, 1) * .6) * 1.5
+    dx, dy = (np.roll(z, -1, 1) - np.roll(z, 1, 1)) / 2, (np.roll(z, -1, 0) - np.roll(z, 1, 0)) / 2
+    k = 1 / np.sqrt(1 + dx * dx + dy * dy)
+    for c, X in (('Normal', (-dx * k, -dy * k, k)), ('Roughness', (.74 - .16 * borroso(fino, 1),) * 3)):
+        o = bpy.data.images.new(c, w, h)
+        o.colorspace_settings.name = 'Non-Color'
+        q = np.stack([*X, np.ones_like(l)], -1).astype('f4')
+        if c == 'Normal':
+            q[..., :3] = q[..., :3] * .5 + .5
+        o.pixels.foreach_set(q.ravel())
+        o.file_format, o.filepath_raw = 'PNG', str(base) + '_%s.png' % c
+        o.save()
 
 
 def de_glb(f, tmp):
@@ -54,7 +85,7 @@ def de_glb(f, tmp):
 
 
 a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-if len(a) != 2 or not re.fullmatch(r'[A-Za-z0-9]+', a[1]):
+if len(a) not in (2, 3) or not re.fullmatch(r'[A-Za-z0-9]+', a[1]):
     sys.exit(__doc__)
 org, nombre, out = Path(a[0]).expanduser(), a[1], Juego().dir_importar / 'Texturas'
 out.mkdir(parents=True, exist_ok=True)
@@ -97,6 +128,10 @@ with tempfile.TemporaryDirectory() as tmp:
     i.pixels.foreach_get(p)
     m = [round(float(v), 4) for v in p.reshape(-1, 4)[:, :3].mean(0)]
     print('escaneo %s: %s, %d×%d, color medio %s' % (nombre, ', '.join(hay), *i.size, m))
+    if a[2:] == ['relieve'] and not {'Normal', 'NormalDX', 'Roughness'} & set(hay):
+        del_color(p, *i.size, out / ('T_' + nombre))
+        hay.update(Normal=None, Roughness=None)
+        print('relieve y rugosidad: sacados del color')
     faltan = [c for c in ('Roughness', 'AO') if c not in hay]
     if 'Normal' not in hay and 'NormalDX' not in hay:
         faltan.append('Normal')

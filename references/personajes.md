@@ -12,6 +12,14 @@ La cabeza va en un material aparte: en primera persona se oculta, si no el jugad
 
 Retocar la cara: mover de a poco y midiendo contra el dibujo. Empujar la mandíbula 5 cm la destrozó; ensanchar de costado con transición suave funcionó.
 
+## Animales
+Un cuerpo rígido con patas que se balancean se ve de cartón por buena que sea la textura. `blender/cuadrupedo.py` le pone esqueleto a un buey y lo hace andar:
+- Una vaca pisa **de a una**: atrás izquierda, adelante izquierda, atrás derecha, adelante derecha. En diagonal, de a dos, parece de juguete.
+- La animación va **por distancia, no por tiempo**: así la pezuña apoyada no patina, ni cuando frena. Medido: menos de 2 mm por cuadro.
+- Lo que da peso es lo que no son las patas: la cabeza que baja en cada tirón, la cadera que cae, la cola que llega tarde, y que uno de los dos renguee.
+- **Con un modelo generado o escaneado** (una estatua sin huesos): `P.BUEY = 'buey.fbx'` y al lado `buey.json` con sus articulaciones, medidas sobre una vista de costado con cuadrícula. Cada pata lleva las suyas, porque estos modelos vienen a medio paso. Los pesos los reparte Blender; la cabeza, las orejas, la quijada y la cola se retocan con cajas (`retoque`). Se ve muchísimo mejor que uno hecho por código.
+- Un modelo que trae solo color parece plástico: `preparar_escaneo.py -- carpeta Nombre relieve` saca el relieve fino y la rugosidad del color.
+
 ## Figuras quietas (apariciones, multitudes)
 - Una sola malla buena y tres poses, giradas y escaladas, hacen una multitud creíble. Repetir 38 veces la misma, no.
 - Lo que se ve lejos o a contraluz no necesita textura: necesita **silueta**.

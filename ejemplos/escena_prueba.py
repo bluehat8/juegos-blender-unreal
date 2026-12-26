@@ -41,11 +41,14 @@ def suave(a, b, x):
     return t * t * (3 - 2 * t)
 
 
+ZANJA = 'Prueba' in exportar.Juego().recorrido.get('lugar', {})      # unida a la casona: un camino hundido corta el borde y llega hasta ella
+
+
 def altura(x, y):
     n = noise.noise(Vector((x * .11, y * .11, 3.)))
     e = math.hypot((x - 22) / 14, (y - 1) / 12) + .10 * n
     orilla = max(abs(x - 9) / 33, abs(y - 1) / 25)
-    z = .16 * n + .05 * noise.noise(Vector((x * .6, y * .6, 0))) - 4.7 * suave(1.08, .35, e) + 4.5 * suave(.72, 1.05, orilla)
+    z = .16 * n + .05 * noise.noise(Vector((x * .6, y * .6, 0))) - 4.7 * suave(1.08, .35, e) + 4.5 * suave(.72, 1.05, orilla) * (1 - ZANJA * suave(2.5, .75, abs(x - .6 - .7 * math.sin((y + 24) * .45))) * suave(-9., -14., y))
     plano = suave(1.6, .0, max(abs(x) - 3.6, abs(y - 1.4) - 4.6, 0.))       # apisonado alrededor del rancho
     return z * (1 - plano)
 
@@ -152,6 +155,9 @@ for n, x, y, z in (('corredor', 1.5, -1.1, .06), ('adentro', .9, 2.6, .06), ('mu
     F.vacio('LUGAR_' + n, (x, y, z))
 F.volumen('SONIDO_A_Grillos', -22, 40, -22, 24, -2, 8, volumen=.7, caida=10.)
 F.volumen('SONIDO_A_Viento', -22, 40, -22, 24, 0, 12, volumen=.4, caida=10.)
+F.volumen('SONIDO_A_Ranas', 7, 37, -12, 14, -1, 1, volumen=.8, caida=16.)
+F.volumen('VOZ_Pocoyo', -20, 2, -22, -8, .3, 1.5, suena='A_Pocoyo', cada='14 40', volumen=.8, cerca=6.)
+F.volumen('VOZ_Aullido', 50, 80, -30, 30, 1, 3, suena='A_Aullido', cada='60 140', volumen=1.)
 F.volumen('SONIDO_A_Lago', 8, 36, -11, 13, -1, .6, volumen=.8, caida=9.)
 F.volumen('AVISO', 14, 30, -7, 9, -6, -2.4, buceando=True)
 F.volumen('NIEBLA_Laguna', 6, 38, -13, 15, -7, 6, den=.05, alt=.5, color=(.012, .020, .030), vol=1.)

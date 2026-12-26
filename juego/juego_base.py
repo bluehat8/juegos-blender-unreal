@@ -82,11 +82,24 @@ def sonar(w, nombre, vol=1., tono=1.):
         unreal.GameplayStatics.play_sound2d(w, s, vol, tono)
 
 
+def sonar_en(w, nombre, p, vol=1., tono=1., alcance='Suelto'):
+    """Un sonido suelto en un lugar: se apaga y se apaga de agudos con la distancia. alcance: Suelto (45 m) o Lejos (160 m)."""
+    s = recurso('Sonidos/' + nombre)
+    if s:
+        unreal.GameplayStatics.play_sound_at_location(w, s, p, unreal.Rotator(), vol, tono, 0., recurso('Sonidos/SA_' + alcance))
+
+
 def rayo(w, ignora, a, b):
     """Primer choque entre a y b: (punto, normal) o None."""
     h = unreal.SystemLibrary.line_trace_single(w, a, b, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, True, [ignora], unreal.DrawDebugTrace.NONE, True)
     t = h.to_tuple() if h else None
     return (t[5], t[7]) if t and t[0] else None
+
+
+def luz_de_mano():
+    """El módulo de lo que se lleva en la mano: la linterna o el candil."""
+    import importlib
+    return importlib.import_module('juego_' + str(DATOS.get('luz') or 'linterna'))
 
 
 def etiquetas(a):

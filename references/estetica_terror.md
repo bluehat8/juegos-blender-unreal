@@ -20,6 +20,7 @@ Medidos con `comparar.py` (0 = negro, 1 = blanco). Son la meta para la captura:
 Casi sin color (saturación 0,03) y apenas verdoso: rojo 0,92 y azul 0,94 por cada 1 de verde. Solo el 3 % es claro: la puerta y su reflejo. No hay ni un punto negro de verdad.
 
 ## Cómo se arma
+- **La luna, casi nada** (0,1 lux). Con cinco veces más, la calle queda blanca y el candil no calienta: el miedo es que solo se vea lo que uno alumbra. Lo que viene se ve primero como silueta contra una pared apenas clara, y sus colores aparecen recién a tres metros. Los pelajes y telas también van más oscuros que de día.
 - **Clima** `terror`: noche casi cerrada, exposición fija, niebla con volumen y la cámara vieja puesta.
 - **Encuadre**: medir en la referencia dónde caen la puerta y las columnas y despejar la posición: `x = (px / mitad − 1) · distancia · tan(fov/2)`. Con eso el primer intento ya calza; a ojo llevó tres vueltas. Cámara a 1,6 m, ángulo de 60°.
 - **Luces**, en `casona_terror.py`:

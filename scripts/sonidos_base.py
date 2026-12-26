@@ -115,25 +115,6 @@ def zumbido():
     return sum(v * tono(n, 60 * k, k * .13) for k, v in ((2, 1.), (4, .55), (6, .35), (8, .2), (12, .12), (20, .05))) * lento(n, 6, 50, .85, 1) + .05 * ruido(n, 2500, 7500, 51)
 
 
-def carreta():
-    # Rueda de madera sin engrasar que pasa lejos: chirrido que sube y baja con cada vuelta, golpes y huesos de cadena.
-    n, r = 28 * SR, np.random.default_rng(60)
-    t = np.arange(n) / SR
-    v = 2 * np.pi * np.cumsum(480 + 95 * np.sin(2 * np.pi * t * 11 / 28) + 40 * np.sin(2 * np.pi * t * 29 / 28)) / SR
-    x = (np.sin(v) + .6 * np.sin(2.01 * v) + .35 * np.sin(3.02 * v)) * np.clip(np.sin(2 * np.pi * t * 11 / 28 + .6), 0, 1) ** 2 * lento(n, 9, 61, .3, 1)
-    i = 0.
-    while i < 28:
-        m = int(.16 * SR)
-        poner(x, ruido(m, 60, 420, int(i * 50) + 1, .4) * np.exp(-np.arange(m) / SR * 30), int(i * SR), r.uniform(.5, 1.4))
-        for _ in range(r.integers(0, 4)):
-            q = np.arange(int(.05 * SR)) / SR
-            f = r.uniform(1700, 4200)
-            poner(x, (np.sin(2 * np.pi * f * q) + .6 * np.sin(2 * np.pi * f * 1.53 * q)) * np.exp(-q * 90), int((i + r.uniform(0, .5)) * SR), r.uniform(.05, .3))
-        i += r.uniform(.42, .72)
-    p = .15 + .85 * np.sin(np.pi * t / 28) ** 2       # se acerca y se va
-    return (x * .5 + .12 * ruido(n, 60, 500, 62, .6)) * p
-
-
 def chapuzon():
     n = int(1.6 * SR)
     t = np.arange(n) / SR
@@ -209,7 +190,7 @@ def paso(piso, k):
 
 PISOS, VARIANTES = dict(Tierra=-27, Piedra=-29, Madera=-26), 4
 TODOS = dict(A_Dron=(dron, -24), A_Viento=(viento, -26), A_Grillos=(grillos, -28), A_Lago=(lago, -26), A_Cascada=(cascada, -22), A_BajoAgua=(bajo_agua, -24),
-             A_Zumbido=(zumbido, -32), A_Carreta=(carreta, -24), A_Chapuzon=(chapuzon, -20), A_Linterna=(linterna, -24), A_Revela=(revela, -17),
+             A_Zumbido=(zumbido, -32), A_Chapuzon=(chapuzon, -20), A_Linterna=(linterna, -24), A_Revela=(revela, -17),
              **{'A_Paso_%s_%d' % (p, k + 1): ((lambda p=p, k=k: paso(p, k)), db) for p, db in PISOS.items() for k in range(VARIANTES)})
 if __name__ == '__main__':
     arg = sys.argv[1:]

@@ -72,6 +72,9 @@ Buscá el síntoma. Lo que dice **[resuelto]** ya está dentro de los scripts: s
 | Brazos deformes al animar | Se emparejan huesos por posición | Emparejar por nombre |
 | En una prueba, el cuerpo salta varios metros solo | Se lo puso adentro del piso y Unreal lo saca a empujones | Buscar el suelo con un rayo y apoyarlo **[resuelto en prueba_juego.py]** |
 | El personaje no sube a una vereda o un escalón bajo, aunque `max_step_height` alcance | La pieza tiene las caras hacia adentro: se ve bien, pero su tapa cuenta como techo | El exportador las da vuelta y avisa; `probar.py X pasos` busca pisos al revés **[resuelto]** |
+| Un animal con esqueleto no se ve, pero la prueba lo encuentra, anda y suena | La animación llegó en metros y la malla en centímetros: al moverse mide 2 cm | Exportar huesos, malla y movimiento en centímetros (`scale_length` .01). La importación y la prueba miden ahora los huesos en movimiento **[resuelto en exportar.py, lib_unreal.py y prueba_juego.py]** |
+| El mundo unido abre negro y el jugador cae para siempre | Unreal no lo guardó («Illegal reference to private object») y desde Python no avisa: la caja de carga se había creado adentro de la escena recién agregada, que pasa a ser el nivel actual | Crear las cajas antes de agregar escenas, mirar lo que devuelve `save_map`, volver a abrir y contar **[resuelto en unir_mapas.py]** |
+| Una ruta da «bien» con 36 m/s | El jugador iba cayendo al vacío y la prueba solo medía x, y | Una caída a más de 15 m/s es falla, y sin piso al empezar también **[resuelto en prueba_juego.py]**. Un número imposible en una prueba que pasa es una falla |
 | Una prueba falla solo si corre después de otra | La anterior dejó un evento disparado (la carreta pasando atrae la mirada) | Cada prueba arranca con `de_cero()` **[resuelto en prueba_juego.py]** |
 | `unreal` no tiene `AudioMixerBlueprintLibrary` | En Python las bibliotecas pierden «Blueprint» del nombre | `unreal.AudioMixerLibrary` |
 | El juego grabado cuadro por cuadro no tiene sonido, o sale corrido | El audio va con el reloj real | Lanzarlo con `-NonRealtimeAudio` y grabar con `start_recording_output`; el `.wav` solo se puede guardar dentro de `Saved/BouncedWavFiles` **[resuelto en grabar.py]** |
@@ -89,4 +92,5 @@ Buscá el síntoma. Lo que dice **[resuelto]** ya está dentro de los scripts: s
 - Dos programas pesados a la vez (Unreal y un render) llenan 16 GB y todo se arrastra: uno por vez.
 - Una prueba puede dejar el juego en otro estado (la linterna prendida) y hacer fallar a la siguiente: cada una empieza poniendo lo suyo en cero.
 - No dejar que dos sesiones escriban los mismos archivos.
+- Antes de rehacer algo por código, mirar qué hay en `Importar`: la persona pudo haberlo pedido en otra sesión. Una vez se modeló un buey entero con uno mejor ya generado en la carpeta de al lado.
 - Si «algo raro» aparece en lo que hizo otra sesión, primero mirar si la persona lo pidió. Una vez se borró sangre que había pedido.
