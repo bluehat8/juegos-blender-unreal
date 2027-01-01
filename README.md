@@ -30,3 +30,6 @@ python <skill>/scripts/fotos.py Prueba capturas
 
 ## Qué no hay acá
 Texturas, modelos ni sonidos de terceros: sus licencias no permiten repartirlos sueltos. Las guías dicen de dónde bajarlos y `blender/preparar_escaneo.py` los acomoda.
+
+## Licencia
+[MIT](LICENSE)
