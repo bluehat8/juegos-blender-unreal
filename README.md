@@ -9,7 +9,7 @@ Skill para Claude Code: todo lo aprendido haciendo un juego explorable en primer
 
 ## Instalar
 ```bash
-git clone https://github.com/bluehat8/juegos-blender-unreal ~/.claude/skills/juegos-blender-unreal
+git clone https://github.com/zenno8/juegos-blender-unreal ~/.claude/skills/juegos-blender-unreal
 ```
 Después, en Claude Code: «quiero hacer un juego sobre la Carretanagua».
 
